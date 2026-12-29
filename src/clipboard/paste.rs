@@ -5,6 +5,7 @@ pub enum PasteOutcome {
     SentWithoutClipboard,
     SentClipboardChanged,
     SentRestoreFailed,
+    CopiedManual(String),
     Failed(String),
 }
 
@@ -800,5 +801,9 @@ mod imp {
         }
     }
 }
+
+#[cfg(target_os = "linux")]
+#[path = "paste/linux.rs"]
+pub mod imp;
 
 pub use imp::{WindowTarget, copy_text_to_clipboard, current_target, paste_text_and_restore};

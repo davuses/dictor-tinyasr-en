@@ -38,6 +38,104 @@ pub fn current_version() -> SemVer {
     })
 }
 
+/// Тип установки на Linux для выбора имени артефакта и стратегии обновления.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InstallKind {
+    Deb,
+    AppImage,
+    Portable,
+}
+
+/// Определяет способ установки Linux по `$APPIMAGE` и пути исполняемого файла.
+pub fn detect_linux_install_kind(
+    appimage_env: Option<&std::ffi::OsStr>,
+    current_exe: &Path,
+) -> InstallKind {
+    if current_exe == Path::new("/usr/bin/dictor") || current_exe.starts_with("/usr/lib/dictor") {
+        return InstallKind::Deb;
+    }
+    // APPIMAGE can be inherited from a launcher/editor unrelated to Dictor.
+    if current_exe.ends_with("usr/bin/dictor")
+        && let Some(raw) = appimage_env
+    {
+        use std::io::Read;
+        let path = Path::new(raw);
+        let mut header = [0; 11];
+        if path.is_absolute()
+            && !is_appimage_mount(path)
+            && std::fs::symlink_metadata(path).is_ok_and(|m| m.is_file())
+            && std::fs::File::open(path)
+                .and_then(|mut f| f.read_exact(&mut header))
+                .is_ok()
+            && header.starts_with(b"\x7fELF")
+            && &header[8..] == b"AI\x02"
+        {
+            return InstallKind::AppImage;
+        }
+    }
+    InstallKind::Portable
+}
+
+fn is_appimage_mount(path: &Path) -> bool {
+    path.iter()
+        .any(|part| part.as_encoded_bytes().starts_with(b".mount_"))
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn linux_install_path(exe: &Path) -> Option<PathBuf> {
+    let from_bundle = std::env::var_os("APPDIR").is_some_and(|dir| {
+        Path::new(&dir)
+            .join("usr/bin/dictor")
+            .canonicalize()
+            .is_ok_and(|bin| bin == exe)
+    });
+    resolve_linux_install_path(exe, from_bundle, std::env::var_os("APPIMAGE").as_deref())
+}
+
+#[cfg(any(target_os = "linux", test))]
+pub(crate) fn resolve_linux_install_path(
+    exe: &Path,
+    from_bundle: bool,
+    image: Option<&std::ffi::OsStr>,
+) -> Option<PathBuf> {
+    if exe == Path::new("/usr/bin/dictor") || exe.starts_with("/usr/lib/dictor") {
+        return Some(exe.to_owned());
+    }
+    if from_bundle || is_appimage_mount(exe) {
+        return image
+            .filter(|_| detect_linux_install_kind(image, exe) == InstallKind::AppImage)
+            .map(PathBuf::from);
+    }
+    Some(exe.to_owned())
+}
+
+pub fn current_linux_install_kind() -> InstallKind {
+    let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("dictor"));
+    #[cfg(target_os = "linux")]
+    if linux_install_path(&exe).is_none_or(|path| path != exe) {
+        return InstallKind::AppImage;
+    }
+    detect_linux_install_kind(None, &exe)
+}
+
+#[cfg(target_os = "linux")]
+pub fn linux_requires_download_link() -> bool {
+    current_linux_install_kind() == InstallKind::Deb
+        || std::env::current_exe()
+            .ok()
+            .and_then(|exe| linux_install_path(&exe))
+            .is_none_or(|target| !target.parent().is_some_and(apply::is_dir_writable))
+}
+
+/// Возвращает имя целевого релизного артефакта для указанной версии и способа установки.
+pub fn asset_name_for_linux_install(version: SemVer, kind: InstallKind) -> String {
+    match kind {
+        InstallKind::Deb => format!("dictor_{version}_amd64.deb"),
+        InstallKind::AppImage => "Dictor-linux-x86_64.AppImage".to_string(),
+        InstallKind::Portable => "Dictor-linux-x86_64.tar.gz".to_string(),
+    }
+}
+
 /// Возвращает имя целевого релизного артефакта для текущей ОС.
 pub fn current_asset_name() -> &'static str {
     #[cfg(target_os = "windows")]
@@ -48,7 +146,15 @@ pub fn current_asset_name() -> &'static str {
     {
         "Dictor-macos-arm64.zip"
     }
-    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    #[cfg(target_os = "linux")]
+    {
+        match current_linux_install_kind() {
+            InstallKind::Deb => "dictor_amd64.deb",
+            InstallKind::AppImage => "Dictor-linux-x86_64.AppImage",
+            InstallKind::Portable => "Dictor-linux-x86_64.tar.gz",
+        }
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
     {
         "dictor"
     }
@@ -101,8 +207,9 @@ pub fn parse_release_tag_from_url(url: &str) -> Option<(String, SemVer)> {
     Some((tag.to_string(), ver))
 }
 
-/// Находит SHA-256 (64 hex-символа в нижнем регистре) для `asset_name` в содержимом `SHA256SUMS.txt`.
+/// Находит ровно одну валидную запись SHA-256 (64 hex-символа в нижнем регистре) для `asset_name`.
 pub fn parse_sha256sums(content: &str, asset_name: &str) -> Option<String> {
+    let mut found: Option<String> = None;
     for raw_line in content.lines() {
         let line = raw_line.trim();
         if line.is_empty() {
@@ -119,10 +226,15 @@ pub fn parse_sha256sums(content: &str, asset_name: &str) -> Option<String> {
             && hash.bytes().all(|b| b.is_ascii_hexdigit())
             && file_part == asset_name
         {
-            return Some(hash.to_ascii_lowercase());
+            let lower = hash.to_ascii_lowercase();
+            if found.is_some() {
+                // Отклоняем дубликат записи для одного артефакта.
+                return None;
+            }
+            found = Some(lower);
         }
     }
-    None
+    found
 }
 
 /// Определяет, пора ли выполнять автоматическую фоновую проверку (интервал >= 24ч).
@@ -148,6 +260,9 @@ pub struct ReleaseTarget {
 }
 
 pub fn build_release_target(tag: String, version: SemVer) -> ReleaseTarget {
+    #[cfg(target_os = "linux")]
+    let asset_name = asset_name_for_linux_install(version, current_linux_install_kind());
+    #[cfg(not(target_os = "linux"))]
     let asset_name = current_asset_name().to_string();
     let release_page_url = format!("{REPO_URL}/releases/tag/{tag}");
     let asset_url = format!("{REPO_URL}/releases/download/{tag}/{asset_name}");
@@ -256,9 +371,7 @@ impl UpdateStatus {
                 "Обновление {} готово — ожидание простоя…",
                 target.tag
             )),
-            UpdateStatus::Applying { version } => {
-                Some(format!("Установка обновления v{version}…"))
-            }
+            UpdateStatus::Applying { version } => Some(format!("Установка обновления v{version}…")),
             _ => None,
         }
     }
@@ -298,9 +411,7 @@ impl UpdateStatus {
             }
             UpdateStatus::SavedToDownloads { version, path } => format!(
                 "v{version} сохранена в Загрузки: {}",
-                path.file_name()
-                    .and_then(|n| n.to_str())
-                    .unwrap_or("файл")
+                path.file_name().and_then(|n| n.to_str()).unwrap_or("файл")
             ),
             UpdateStatus::Error { message, .. } => format!("Ошибка: {message}"),
         }
@@ -376,8 +487,12 @@ pub fn parse_cli_mode(args: &[String]) -> Result<UpdateCliMode, String> {
                             .map_err(|_| format!("Некорректный --pid: {raw}"))?,
                     );
                 }
-                "--target" => target = Some(PathBuf::from(next_arg_value(args, &mut i, "--target")?)),
-                "--staged" => staged = Some(PathBuf::from(next_arg_value(args, &mut i, "--staged")?)),
+                "--target" => {
+                    target = Some(PathBuf::from(next_arg_value(args, &mut i, "--target")?))
+                }
+                "--staged" => {
+                    staged = Some(PathBuf::from(next_arg_value(args, &mut i, "--staged")?))
+                }
                 "--staging" => {
                     staging_dir = Some(PathBuf::from(next_arg_value(args, &mut i, "--staging")?))
                 }
@@ -476,14 +591,15 @@ impl UpdateHandle {
                     match cmd {
                         UpdateCommand::CheckLatest { manual } => {
                             let latest_url = format!("{REPO_URL}/releases/latest");
-                            let res = transport::resolve_latest_tag(&latest_url).map(|(tag, ver)| {
-                                let local = current_version();
-                                if ver > local {
-                                    Some(build_release_target(tag, ver))
-                                } else {
-                                    None
-                                }
-                            });
+                            let res =
+                                transport::resolve_latest_tag(&latest_url).map(|(tag, ver)| {
+                                    let local = current_version();
+                                    if ver > local {
+                                        Some(build_release_target(tag, ver))
+                                    } else {
+                                        None
+                                    }
+                                });
                             match &res {
                                 Ok(Some(target)) => log_event(
                                     LogLevel::Info,
@@ -493,7 +609,10 @@ impl UpdateHandle {
                                 Ok(None) => log_event(
                                     LogLevel::Info,
                                     "update",
-                                    format_args!("No updates available (current={})", current_version()),
+                                    format_args!(
+                                        "No updates available (current={})",
+                                        current_version()
+                                    ),
                                 ),
                                 Err(err) => log_event(
                                     LogLevel::Warn,
@@ -515,13 +634,14 @@ impl UpdateHandle {
                                 format_args!("Starting update download for {}", target.tag),
                             );
                             let version_str = target.version.to_string();
-                            let res = apply::download_and_stage(&target, &cancel_worker, |rx, total| {
-                                on_event(UpdateUiEvent::DownloadProgress {
-                                    version: version_str.clone(),
-                                    received_bytes: rx,
-                                    total_bytes: total,
+                            let res =
+                                apply::download_and_stage(&target, &cancel_worker, |rx, total| {
+                                    on_event(UpdateUiEvent::DownloadProgress {
+                                        version: version_str.clone(),
+                                        received_bytes: rx,
+                                        total_bytes: total,
+                                    });
                                 });
-                            });
                             if let Err(err) = &res {
                                 log_event(
                                     LogLevel::Warn,
@@ -613,8 +733,16 @@ mod tests {
                 }
             ))
         );
-        assert!(parse_release_tag_from_url("https://github.com/sefga/dictor-tinyasr/releases/tag/v0.4.0-rc1").is_none());
-        assert!(parse_release_tag_from_url("https://github.com/sefga/dictor-tinyasr/releases").is_none());
+        assert!(
+            parse_release_tag_from_url(
+                "https://github.com/sefga/dictor-tinyasr/releases/tag/v0.4.0-rc1"
+            )
+            .is_none()
+        );
+        assert!(
+            parse_release_tag_from_url("https://github.com/sefga/dictor-tinyasr/releases")
+                .is_none()
+        );
     }
 
     #[test]

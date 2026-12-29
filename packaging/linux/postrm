@@ -1,0 +1,28 @@
+#!/bin/sh
+set -e
+
+case "$1" in
+    remove|purge)
+        # Удаляем только собственные правила Диктора; чужие правила и профиль пользователя не затрагиваются.
+        manifest=/var/lib/dictor/input.sha256
+        if [ -f "$manifest" ] && [ ! -L "$manifest" ] &&
+            [ ! -L /etc/udev/rules.d/70-dictor.rules ] && [ ! -L /etc/modules-load.d/dictor-uinput.conf ] &&
+            sha256sum --status -c "$manifest"; then
+            rm -f /etc/udev/rules.d/70-dictor.rules /etc/modules-load.d/dictor-uinput.conf "$manifest"
+            rmdir /var/lib/dictor 2>/dev/null || :
+            if command -v udevadm >/dev/null 2>&1; then
+                udevadm control --reload-rules || true
+                udevadm trigger --subsystem-match=input --action=change || true
+                udevadm trigger --subsystem-match=misc --sysname-match=uinput --action=change || true
+            fi
+        fi
+        if command -v update-desktop-database >/dev/null 2>&1; then
+            update-desktop-database -q /usr/share/applications || true
+        fi
+        if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+            gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor || true
+        fi
+        ;;
+esac
+
+exit 0

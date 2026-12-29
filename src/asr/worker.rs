@@ -364,7 +364,15 @@ mod thread_priority {
         }
     }
 
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    #[cfg(target_os = "linux")]
+    pub(super) fn prefer_background() {
+        // На Linux NPTL нити имеют отдельные TID, поэтому who=0 снижает приоритет только потока импорта.
+        unsafe {
+            let _ = libc::setpriority(libc::PRIO_PROCESS, 0, 5);
+        }
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
     pub(super) fn prefer_background() {}
 }
 

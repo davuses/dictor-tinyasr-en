@@ -1,0 +1,14 @@
+Package: dictor
+Version: @VERSION@
+Section: sound
+Priority: optional
+Architecture: amd64
+Maintainer: Dictor Project <https://github.com/sefga/dictor-tinyasr>
+Homepage: https://github.com/sefga/dictor-tinyasr
+Depends: @DEPENDS@
+Recommends: gnome-shell-extension-appindicator, libgtk4-layer-shell0, pipewire-alsa | pulseaudio, xdg-utils
+Description: Local offline speech-to-text and audio transcription (tinyasr + Silero VAD)
+ Dictor converts microphone speech to text in the active window and transcribes
+ audio files completely offline on CPU, with embedded Zipformer2 en-ru-uk and
+ Silero VAD models. Supports X11 and Wayland (GNOME, KDE Plasma, Sway, Hyprland).
+ License: GPL-3.0-or-later.

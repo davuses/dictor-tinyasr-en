@@ -1,10 +1,21 @@
 pub mod icon;
 pub mod theme;
 
+#[cfg(target_os = "linux")]
+pub mod linux;
 #[cfg(target_os = "macos")]
 pub mod macos;
 #[cfg(target_os = "windows")]
 pub mod windows;
+
+#[cfg(target_os = "linux")]
+pub use linux::import::{ImportAction, ImportWindow};
+#[cfg(target_os = "linux")]
+pub use linux::overlay::{OverlayModel, OverlayPhase, OverlayWindow};
+#[cfg(target_os = "linux")]
+pub use linux::settings::{HOTKEY_CAPTURE_RX, SettingsAction, SettingsWindow};
+#[cfg(target_os = "linux")]
+pub use linux::tray::{TrayAction, TrayController};
 
 #[cfg(target_os = "macos")]
 pub use macos::import::{ImportAction, ImportWindow};

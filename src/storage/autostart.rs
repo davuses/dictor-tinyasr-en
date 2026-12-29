@@ -142,7 +142,75 @@ pub fn sync_autostart(enabled: bool) -> io::Result<()> {
     }
 }
 
-#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+#[cfg(any(target_os = "linux", test))]
+pub fn escape_desktop_exec_arg(arg: &str) -> String {
+    // По спецификации XDG Desktop Entry: внутри двойных кавычек экранируются \ " ` $ и удваивается %.
+    let mut out = String::with_capacity(arg.len() + 2);
+    out.push('"');
+    for ch in arg.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '`' => out.push_str("\\`"),
+            '$' => out.push_str("\\$"),
+            '%' => out.push_str("%%"),
+            _ => out.push(ch),
+        }
+    }
+    out.push('"');
+    out
+}
+
+#[cfg(any(target_os = "linux", test))]
+pub fn build_linux_desktop_entry(exec_path: &std::path::Path) -> String {
+    // The key-file reader unescapes backslashes once before Exec is parsed.
+    let escaped = escape_desktop_exec_arg(&exec_path.to_string_lossy()).replace('\\', "\\\\");
+    format!(
+        "[Desktop Entry]\n\
+Type=Application\n\
+Version=1.0\n\
+Name=Dictor\n\
+Name[ru]=Диктор\n\
+Comment=Offline speech-to-text dictation (tinyasr + Silero VAD)\n\
+Exec={escaped}\n\
+Icon=dictor\n\
+Terminal=false\n\
+StartupNotify=false\n\
+Categories=AudioVideo;Utility;Accessibility;\n\
+X-GNOME-Autostart-enabled=true\n"
+    )
+}
+
+#[cfg(target_os = "linux")]
+pub fn sync_autostart(enabled: bool) -> io::Result<()> {
+    use std::fs;
+    use std::path::PathBuf;
+
+    let base = env::var_os("XDG_CONFIG_HOME")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
+        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "HOME/XDG_CONFIG_HOME не задан"))?;
+    let desktop_path = base.join("autostart").join("dictor.desktop");
+
+    if enabled {
+        let exe = env::current_exe()?;
+        let effective = crate::update::linux_install_path(&exe)
+            .ok_or_else(|| io::Error::other("Не удалось подтвердить постоянный путь AppImage"))?;
+        if effective.to_str().is_none_or(|s| s.contains(['\n', '\r'])) {
+            return Err(io::Error::other("Недопустимый путь для автозапуска"));
+        }
+        let content = build_linux_desktop_entry(&effective);
+        crate::storage::paths::atomic_write(&desktop_path, content.as_bytes())
+    } else {
+        match fs::remove_file(&desktop_path) {
+            Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
+            result => result,
+        }
+    }
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
 pub fn sync_autostart(_enabled: bool) -> io::Result<()> {
     Ok(())
 }
@@ -154,10 +222,32 @@ mod tests {
 
     #[test]
     fn builds_valid_launch_agent_plist() {
-        let plist =
-            build_launch_agent_plist(Path::new("/Applications/Dictor & Co.app/Contents/MacOS/dictor"));
+        let plist = build_launch_agent_plist(Path::new(
+            "/Applications/Dictor & Co.app/Contents/MacOS/dictor",
+        ));
         assert!(plist.contains("<string>com.tinyasr.dictor</string>"));
-        assert!(plist.contains("<string>/Applications/Dictor &amp; Co.app/Contents/MacOS/dictor</string>"));
+        assert!(
+            plist.contains(
+                "<string>/Applications/Dictor &amp; Co.app/Contents/MacOS/dictor</string>"
+            )
+        );
         assert!(plist.contains("<key>RunAtLoad</key>\n\t<true/>"));
+    }
+
+    #[test]
+    fn escapes_linux_desktop_exec_and_handles_spaces_quotes_percent() {
+        let path = Path::new("/home/пользователь/Мои программы/Dictor \"100%\" $test/dictor");
+        let entry = build_linux_desktop_entry(path);
+        assert!(entry.contains(
+            r#"Exec="/home/пользователь/Мои программы/Dictor \\"100%%\\" \\$test/dictor""#
+        ));
+        assert!(entry.contains("X-GNOME-Autostart-enabled=true"));
+    }
+
+    #[test]
+    fn ignores_ephemeral_appimage_mount_path() {
+        let exe = Path::new("/tmp/.mount_Dictor123/usr/bin/dictor");
+        let image = std::ffi::OsStr::new("/tmp/.mount_Dictor123/AppRun");
+        assert!(crate::update::resolve_linux_install_path(exe, false, Some(image)).is_none());
     }
 }

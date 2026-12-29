@@ -1,0 +1,9 @@
+# Dictor: ограниченный доступ к /dev/uinput и клавиатурам evdev
+# только для активной локальной сессии (systemd-logind uaccess).
+# Префикс 70- гарантирует обработку до 73-seat-late.rules.
+# Пользователь НЕ добавляется в группу input.
+# Отзыв: sudo /usr/share/dictor/setup-input.sh remove
+# (либо удалить /etc/udev/rules.d/70-dictor.rules и выполнить udevadm control --reload-rules).
+
+KERNEL=="uinput", SUBSYSTEM=="misc", OPTIONS+="static_node=uinput", TAG+="uaccess"
+SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_KEYBOARD}=="1", TAG+="uaccess"

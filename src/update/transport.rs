@@ -741,7 +741,292 @@ mod imp {
     }
 }
 
-#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+#[cfg(target_os = "linux")]
+mod imp {
+    use std::fs::{self, File};
+    use std::io::{Read, Write};
+    use std::path::{Path, PathBuf};
+    use std::process::Command;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::Duration;
+
+    use sha2::{Digest, Sha256};
+
+    use super::{parse_release_tag_from_url, split_https_url};
+    use crate::update::SemVer;
+
+    const UA: &str = concat!("dictor-updater/", env!("CARGO_PKG_VERSION"));
+    const MAX_REDIRECTS: usize = 8;
+    const MAX_TEXT_BYTES: usize = 256 * 1024;
+
+    const ALLOWED_HOSTS: &[&str] = &[
+        "github.com",
+        "objects.githubusercontent.com",
+        "release-assets.githubusercontent.com",
+        "github-releases.githubusercontent.com",
+    ];
+
+    fn validate_official_https_url(url: &str) -> Result<(), String> {
+        let (host, port, _path) = split_https_url(url)?;
+        if port != 443 {
+            return Err("Нестандартный порт HTTPS не разрешён для обновлений".into());
+        }
+        let lower = host.to_ascii_lowercase();
+        if !ALLOWED_HOSTS.iter().any(|allowed| lower == *allowed) {
+            return Err(format!("Неразрешённый хост обновления: {host}"));
+        }
+        Ok(())
+    }
+
+    fn build_agent() -> ureq::Agent {
+        // Используем ring вместо aws-lc-rs, чтобы сборка Linux не требовала cmake/aws-lc-sys.
+        #[allow(deprecated)]
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        ureq::Agent::config_builder()
+            .timeout_global(Some(Duration::from_secs(600)))
+            .timeout_connect(Some(Duration::from_secs(15)))
+            .timeout_recv_response(Some(Duration::from_secs(30)))
+            .max_redirects(0)
+            .http_status_as_error(false)
+            .tls_config(
+                ureq::tls::TlsConfig::builder()
+                    .provider(ureq::tls::TlsProvider::Rustls)
+                    .root_certs(ureq::tls::RootCerts::WebPki)
+                    .build(),
+            )
+            .user_agent(UA)
+            .build()
+            .into()
+    }
+
+    fn resolve_redirect(base_url: &str, location: &str) -> Result<String, String> {
+        let target = if location.starts_with("https://") {
+            location.to_string()
+        } else if location.starts_with('/') {
+            let (host, _, _) = split_https_url(base_url)?;
+            format!("https://{host}{location}")
+        } else {
+            return Err("Небезопасный или относительный редирект".into());
+        };
+        validate_official_https_url(&target)?;
+        Ok(target)
+    }
+
+    pub fn resolve_latest_tag(url: &str) -> Result<(String, SemVer), String> {
+        validate_official_https_url(url)?;
+        let agent = build_agent();
+        let mut current = url.to_string();
+        for _ in 0..MAX_REDIRECTS {
+            let resp = agent
+                .head(&current)
+                .call()
+                .map_err(|e| format!("Не удалось проверить релиз: {e}"))?;
+            let status = resp.status().as_u16();
+            if (300..400).contains(&status) {
+                let loc = resp
+                    .headers()
+                    .get("location")
+                    .and_then(|v| v.to_str().ok())
+                    .ok_or("Ответ редиректа без заголовка Location")?;
+                let next = resolve_redirect(&current, loc)?;
+                if let Some(parsed) = parse_release_tag_from_url(&next) {
+                    return Ok(parsed);
+                }
+                current = next;
+                continue;
+            }
+            if status == 200 {
+                return parse_release_tag_from_url(&current).ok_or_else(|| {
+                    format!("Последний релиз не является стабильным тегом vX.Y.Z: {current}")
+                });
+            }
+            return Err(format!("GitHub вернул статус HTTP {status}"));
+        }
+        Err("Слишком много перенаправлений при проверке релиза".into())
+    }
+
+    fn open_following_https(
+        agent: &ureq::Agent,
+        url: &str,
+        cancel: &AtomicBool,
+    ) -> Result<ureq::http::Response<ureq::Body>, String> {
+        validate_official_https_url(url)?;
+        let mut current = url.to_string();
+        for _ in 0..MAX_REDIRECTS {
+            if cancel.load(Ordering::Acquire) {
+                return Err("Загрузка отменена пользователем".into());
+            }
+            let resp = agent
+                .get(&current)
+                .call()
+                .map_err(|e| format!("Ошибка HTTPS-запроса: {e}"))?;
+            let status = resp.status().as_u16();
+            if (300..400).contains(&status) {
+                let loc = resp
+                    .headers()
+                    .get("location")
+                    .and_then(|v| v.to_str().ok())
+                    .ok_or("Ответ редиректа без заголовка Location")?;
+                current = resolve_redirect(&current, loc)?;
+                continue;
+            }
+            if status != 200 {
+                return Err(format!("Сервер вернул статус HTTP {status}"));
+            }
+            return Ok(resp);
+        }
+        Err("Слишком много перенаправлений при загрузке".into())
+    }
+
+    pub fn download_text(url: &str, cancel: &AtomicBool) -> Result<String, String> {
+        let agent = build_agent();
+        let mut resp = open_following_https(&agent, url, cancel)?;
+        let mut reader = resp.body_mut().as_reader();
+        let mut buf = Vec::new();
+        let mut chunk = [0_u8; 8192];
+        loop {
+            if cancel.load(Ordering::Acquire) {
+                return Err("Загрузка отменена пользователем".into());
+            }
+            let n = reader
+                .read(&mut chunk)
+                .map_err(|e| format!("Ошибка чтения ответа: {e}"))?;
+            if n == 0 {
+                break;
+            }
+            if buf.len() + n > MAX_TEXT_BYTES {
+                return Err("Файл SHA256SUMS.txt слишком велик".into());
+            }
+            buf.extend_from_slice(&chunk[..n]);
+        }
+        String::from_utf8(buf).map_err(|_| "SHA256SUMS.txt содержит некорректный UTF-8".into())
+    }
+
+    pub fn download_file_with_progress<F>(
+        url: &str,
+        dest: &Path,
+        cancel: &AtomicBool,
+        mut on_progress: F,
+    ) -> Result<(), String>
+    where
+        F: FnMut(u64, Option<u64>),
+    {
+        if let Some(parent) = dest.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|e| format!("Не удалось создать папку загрузки: {e}"))?;
+        }
+        let agent = build_agent();
+        let mut resp = open_following_https(&agent, url, cancel)?;
+        let total = resp
+            .headers()
+            .get("content-length")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.trim().parse::<u64>().ok());
+
+        let mut file = File::create(dest)
+            .map_err(|e| format!("Не удалось создать файл загрузки: {e}"))?;
+        let mut reader = resp.body_mut().as_reader();
+        let mut buf = [0_u8; 64 * 1024];
+        let mut received = 0_u64;
+        loop {
+            if cancel.load(Ordering::Acquire) {
+                drop(file);
+                let _ = fs::remove_file(dest);
+                return Err("Загрузка отменена пользователем".into());
+            }
+            let n = match reader.read(&mut buf) {
+                Ok(n) => n,
+                Err(e) => {
+                    drop(file);
+                    let _ = fs::remove_file(dest);
+                    return Err(format!("Ошибка скачивания файла: {e}"));
+                }
+            };
+            if n == 0 {
+                break;
+            }
+            if let Err(e) = file.write_all(&buf[..n]) {
+                drop(file);
+                let _ = fs::remove_file(dest);
+                return Err(format!("Ошибка записи файла загрузки: {e}"));
+            }
+            received = received.saturating_add(n as u64);
+            on_progress(received, total);
+        }
+        file.sync_all()
+            .map_err(|e| format!("Ошибка сброса файла загрузки на диск: {e}"))?;
+        on_progress(received, total.or(Some(received)));
+        Ok(())
+    }
+
+    pub fn compute_file_sha256(path: &Path) -> Result<String, String> {
+        let mut file = File::open(path)
+            .map_err(|e| format!("Не удалось открыть файл для проверки SHA-256: {e}"))?;
+        let mut hasher = Sha256::new();
+        let mut buf = [0_u8; 64 * 1024];
+        loop {
+            let n = file
+                .read(&mut buf)
+                .map_err(|e| format!("Ошибка чтения файла при расчёте SHA-256: {e}"))?;
+            if n == 0 {
+                break;
+            }
+            hasher.update(&buf[..n]);
+        }
+        let digest = hasher.finalize();
+        let mut hex = String::with_capacity(64);
+        for b in digest {
+            use std::fmt::Write;
+            let _ = write!(&mut hex, "{b:02x}");
+        }
+        Ok(hex)
+    }
+
+    pub fn open_url_in_browser(url: &str) -> Result<(), String> {
+        let _ = split_https_url(url)?;
+        Command::new("xdg-open")
+            .arg(url)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("Не удалось открыть ссылку через xdg-open: {e}"))
+    }
+
+    pub fn reveal_file_in_file_manager(path: &Path) -> Result<(), String> {
+        let dir = path.parent().unwrap_or(path);
+        Command::new("xdg-open")
+            .arg(dir)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("Не удалось открыть файловый менеджер: {e}"))
+    }
+
+    pub fn downloads_dir() -> Result<PathBuf, String> {
+        if let Some(dir) = std::env::var_os("XDG_DOWNLOAD_DIR")
+            && !dir.is_empty()
+        {
+            return Ok(PathBuf::from(dir));
+        }
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .ok_or_else(|| "Не удалось определить папку «Загрузки»".to_string())?;
+        let user_dirs = home.join(".config/user-dirs.dirs");
+        if let Ok(content) = fs::read_to_string(user_dirs) {
+            for line in content.lines() {
+                if let Some(val) = line.trim().strip_prefix("XDG_DOWNLOAD_DIR=") {
+                    let trimmed = val.trim().trim_matches('"');
+                    let expanded = trimmed.replace("$HOME", &home.to_string_lossy());
+                    let path = PathBuf::from(expanded);
+                    if path.is_absolute() {
+                        return Ok(path);
+                    }
+                }
+            }
+        }
+        Ok(home.join("Downloads"))
+    }
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
 mod imp {
     use std::path::{Path, PathBuf};
     use std::sync::atomic::AtomicBool;

@@ -3,11 +3,11 @@
 [![Rust](https://img.shields.io/badge/Made%20with-Rust-orange.svg)](#)
 [![Engine: tinyasr](https://img.shields.io/badge/Model-tinyasr%20(Zipformer2%20en--ru--uk)-blue.svg)](#нейросеть-и-стек)
 [![VAD: Silero VAD](https://img.shields.io/badge/VAD-Silero%20VAD-green.svg)](#нейросеть-и-стек)
-[![Platform: Windows x64 | macOS](https://img.shields.io/badge/Platform-Windows%20x64%20%7C%20macOS%20Apple%20Silicon-0078D6.svg)](#скачать-и-запустить)
+[![Platform: Windows x64 | macOS | Linux x64](https://img.shields.io/badge/Platform-Windows%20x64%20%7C%20macOS%20Apple%20Silicon%20%7C%20Linux%20x64-0078D6.svg)](#скачать-и-запустить)
 [![Latest Release](https://img.shields.io/github/v/release/sefga/dictor-tinyasr?label=Release&color=2563EB)](https://github.com/sefga/dictor-tinyasr/releases/latest)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-brightgreen.svg)](LICENSE)
 
-**Диктор (Dictor)** — десктоп-приложение для **Windows 10/11 x64** и **macOS (Apple Silicon)** на чистом **Rust**, которое превращает речь с микрофона в текст в любом окне (ChatGPT, Obsidian, Codex, Telegram, редакторы, терминалы) по горячей клавише и расшифровывает аудиофайлы **полностью офлайн**, без Python, Electron, FFmpeg, локальных серверов и видеокарты (**0 ГБ VRAM**).
+**Диктор (Dictor)** — десктоп-приложение для **Windows 10/11 x64**, **macOS (Apple Silicon)** и **Linux x86_64 (glibc 2.35+, X11 и Wayland)** на чистом **Rust**, которое превращает речь с микрофона в текст в любом окне (ChatGPT, Obsidian, Codex, Telegram, редакторы, терминалы) по горячей клавише и расшифровывает аудиофайлы **полностью офлайн**, без Python, Electron, FFmpeg, локальных серверов и видеокарты (**0 ГБ VRAM**).
 
 Внутри одного бинарного файла (~37 МиБ: портативный [dictor.exe](dist/dictor.exe) на Windows или нативный бандл `Dictor.app` на macOS) уже встроены веса нейросети **[tinyasr](https://github.com/dkaraush/tinyasr) (`en-ru-uk`, Zipformer2)** со встроенной пунктуацией и заглавными буквами, а также **Silero VAD**.
 
@@ -46,6 +46,7 @@ Android-версия предоставляется для тестирован�
 
 - **Windows 10/11 x64 (в 1 клик):** [`dictor.exe` (GitHub Releases)](https://github.com/sefga/dictor-tinyasr/releases/latest/download/dictor.exe) · зеркало в репозитории: [`dist/dictor.exe`](dist/dictor.exe)
 - **macOS Apple Silicon (в 1 клик):** [`Dictor-macos-arm64.dmg`](https://github.com/sefga/dictor-tinyasr/releases/latest/download/Dictor-macos-arm64.dmg) или [`Dictor-macos-arm64.zip`](https://github.com/sefga/dictor-tinyasr/releases/latest/download/Dictor-macos-arm64.zip) *(`Dictor.app`; также собирается одной командой из исходников — см. [Локальная сборка из исходников](#локальная-сборка-из-исходников))*
+- **Linux x86_64 (`glibc 2.35+`, X11 и Wayland):** `Dictor-linux-x86_64.AppImage`, `dictor_0.4.0_amd64.deb` (Ubuntu 22.04+, Debian 12+) или переносимый `Dictor-linux-x86_64.tar.gz` — собираются из исходников скриптом `bash scripts/build-linux.sh` и публикуются в релизе начиная с `v0.4.0`.
 - **Все файлы последнего релиза и контрольные суммы:** [GitHub Releases (`latest`)](https://github.com/sefga/dictor-tinyasr/releases/latest) · [`SHA256SUMS.txt`](https://github.com/sefga/dictor-tinyasr/releases/latest/download/SHA256SUMS.txt) *(включает `LICENSE`, `NOTICE`, `THIRD_PARTY_LICENSES.md` и исходный код)*
 
 **Запуск после скачивания:**
@@ -153,7 +154,39 @@ bash scripts/build-macos-app.sh --package # + упакует .zip и .dmg в dis
 
 Если `MACOS_CERT_P12` не задан (например, в форках или PR), workflow продолжает собирать `Dictor.app` с `ad-hoc` подписью.
 
-Дополнительная проектная документация: [Импорт аудио](specs/dictor-next.md) · [Спецификация диктовки](specs/001-tinyasr-desktop/spec.md) · [Устойчивость и слабые ПК](specs/002-resilience-and-weak-cpu/spec.md) · [Порт для macOS](specs/003-macos-port/spec.md) · [Параллельный импорт файлов](specs/004-concurrent-file-import/spec.md) · [Безопасное обновление и Accessibility на macOS](specs/005-safe-update-and-accessibility/spec.md) · [Обновление в один клик](specs/006-one-click-updater/spec.md) · [Единый современный UI](specs/007-modern-minimal-ui/spec.md) · [Паритет UI на macOS](specs/008-macos-ui-parity/spec.md).
+### Linux x86_64 (`glibc 2.35+`, X11 и Wayland)
+
+Для запуска выберите один формат. Сначала сверьте файл с `SHA256SUMS.txt` из того же релиза (`sha256sum --ignore-missing -c SHA256SUMS.txt` в каталоге с выбранным пакетом). Команды для версии 0.4.0:
+
+- Ubuntu/Debian: `sudo apt install ./dictor_0.4.0_amd64.deb`, затем `dictor --settings` без sudo.
+- AppImage: `chmod +x Dictor-linux-x86_64.AppImage` и `./Dictor-linux-x86_64.AppImage --settings`. Если FUSE недоступен, используйте `APPIMAGE_EXTRACT_AND_RUN=1 ./Dictor-linux-x86_64.AppImage --settings`.
+- Архив: `tar -xzf Dictor-linux-x86_64.tar.gz` и `./Dictor-linux-x86_64/dictor --settings`. Нужны системные GTK 4.6+ и ALSA; для PipeWire или PulseAudio — соответствующий плагин ALSA.
+
+**Сборка из исходников.** Требуются Rust (`stable`), `build-essential`, `pkg-config`, `libgtk-4-dev`, `libasound2-dev`, `libwayland-dev`, `dpkg-dev`, `file`, `binutils`, `libglib2.0-bin` и `gsettings-desktop-schemas` (для `AppImage` дополнительно `appimagetool`, `libgtk4-layer-shell.so.0` и её лицензия; для сборки вне системных путей задайте `LAYER_SHELL_LIB` и `LAYER_SHELL_LICENSE`, как в CI):
+
+```bash
+cargo check --all-targets --locked
+cargo clippy --no-deps --all-targets --locked -- -D warnings
+cargo test --release --locked
+bash scripts/build-linux.sh           # соберёт .tar.gz, .deb и .AppImage в dist/
+```
+
+На чистой Ubuntu 22.04 поддерживается целевой предел `glibc 2.35`. На более новых дистрибутивах (например, Ubuntu 24.04) для локальной проверки можно передать `--allow-newer-glibc`, а без `appimagetool` — `--optional-appimage`. Пакеты, собранные с `--allow-newer-glibc`, не предназначены для публикации.
+
+**Права и управление на Wayland:**
+- По умолчанию на Linux используется сочетание **`Ctrl + Super`**.
+- На **X11** глобальный перехват (`XInput2`) и вставка (`XTest`) работают сразу без дополнительной настройки.
+- На **Wayland** (GNOME, KDE Plasma, Sway, Hyprland) для Push-to-Talk/Hybrid и отмены по `Esc` предусмотрено опциональное правило `udev` с `TAG+="uaccess"` (`packaging/linux/70-dictor.rules`) — доступ выдаётся **только активной локальной сессии** без добавления пользователя в группу `input`. **Все процессы этого пользователя, не только Диктор, смогут читать нажатия клавиш и имитировать ввод**:
+  - включение: кнопка **«Включить доступ (uaccess)»** в Настройках либо `sudo /usr/share/dictor/setup-input.sh install`;
+  - для переносимого архива вместо `/usr/share/dictor/setup-input.sh` используйте `./setup-input.sh` из распакованного каталога;
+  - отзыв: кнопка **«Отозвать доступ»** в Настройках либо `sudo /usr/share/dictor/setup-input.sh remove`.
+- На Wayland целевое окно нельзя надёжно проверить, поэтому Диктор **не посылает Ctrl+V**. Вставьте фразу вручную; если буфер недоступен в фоне, используйте «Копировать последнюю фразу» в Настройках. При копировании вручную старое содержимое буфера не восстанавливается.
+- Без подтверждения активной локальной сессии через `systemd-logind` Диктор не открывает `evdev`. Если доступен портал GlobalShortcuts, в нём можно назначить переключение записи. При отказе остаются кнопки и CLI. После отзыва `uaccess` для полного сброса прав может понадобиться повторный вход.
+- **Без прав `evdev`/`uinput`:** можно назначить системные горячие клавиши DE/WM на команды `dictor --toggle`, `dictor --start`, `dictor --stop`, `dictor --cancel`, `dictor --settings`.
+- **Чистый Debian GNOME без расширения AppIndicator:** если хост трея недоступен, при запуске автоматически открывается окно Настроек со всеми действиями меню. В `.deb` указано `Recommends: gnome-shell-extension-appindicator, libgtk4-layer-shell0, pipewire-alsa | pulseaudio`.
+- **Данные и автозапуск:** профиль хранится в `$XDG_DATA_HOME/TinyASR Desktop/` (или `~/.local/share/TinyASR Desktop/`), автозапуск — в `$XDG_CONFIG_HOME/autostart/dictor.desktop` (для AppImage сохраняется постоянный путь `$APPIMAGE`).
+
+Дополнительная проектная документация: [Импорт аудио](specs/dictor-next.md) · [Спецификация диктовки](specs/001-tinyasr-desktop/spec.md) · [Устойчивость и слабые ПК](specs/002-resilience-and-weak-cpu/spec.md) · [Порт для macOS](specs/003-macos-port/spec.md) · [Параллельный импорт файлов](specs/004-concurrent-file-import/spec.md) · [Безопасное обновление и Accessibility на macOS](specs/005-safe-update-and-accessibility/spec.md) · [Обновление в один клик](specs/006-one-click-updater/spec.md) · [Единый современный UI](specs/007-modern-minimal-ui/spec.md) · [Паритет UI на macOS](specs/008-macos-ui-parity/spec.md) · [Порт для Linux](specs/011-linux-port/spec.md).
 
 ---
 

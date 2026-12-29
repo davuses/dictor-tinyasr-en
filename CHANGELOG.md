@@ -1,5 +1,20 @@
 # История изменений (Changelog)
 
+## [0.4.0] - 2026-12-29
+
+### Добавлено
+- **Порт Dictor для Linux (`x86_64-unknown-linux-gnu`, `glibc 2.35+`, X11 и Wayland, [spec.md](specs/011-linux-port/spec.md)):**
+  - Нативный **GTK4** интерфейс (`src/ui/linux/`) с палитрой `ThemePalette`, живым переключением светлой/тёмной темы через `org.freedesktop.portal.Settings` / GTK4, масштабированием с прокруткой, клавиатурной навигацией, окнами Настроек (включая все 5 переключателей и дублирование действий трея) и Импорта аудио с drag-and-drop и экспортом UTF-8 `.txt` без перезаписи.
+  - Гибридная плавающая мини-панель (`src/ui/linux/overlay.rs`): динамическая загрузка `libgtk4-layer-shell.so.0` для KDE/wlroots, неактивирующее `override_redirect` X11/XWayland-окно с Cairo-рендером для X11 и GNOME Wayland (без расширений), и системные уведомления без текста речи как крайний fallback.
+  - Системный трей через `StatusNotifierItem` (`ksni`/D-Bus) с историей последних 10 фраз, проверкой `StatusNotifierWatcher` и автоматическим показом Настроек с подсказкой при отсутствии хоста трея.
+  - Гибридный перехват глобальной клавиши (`Ctrl + Super` по умолчанию, `src/hotkey/linux.rs`): `XInput2` на X11, `evdev` с фильтром клавиатур и закрытием дескрипторов при блокировке/сне (`systemd-logind`) на Wayland, fallback на `org.freedesktop.portal.GlobalShortcuts` и честный режим CLI без ложной поддержки удержания/Esc.
+  - Защищённый single-instance IPC поверх Unix-сокета в `$XDG_RUNTIME_DIR` (с fallback при превышении `SUN_LEN`, правами `0700`/`0600` и проверкой `SO_PEERCRED`) и CLI-команды `--toggle`, `--start`, `--stop`, `--cancel`, `--settings`.
+  - Многоуровневая доставка текста (`src/clipboard/paste/linux.rs`): `ext-data-control-v1`/`zwlr-data-control-manager-v1` (Wayland) и X11/XWayland `CLIPBOARD` selection, сохранение и восстановление переносимых MIME при сохранении владения, определение терминалов, вставка через `XTest` при проверенной цели X11, ручная вставка на Wayland и честное разделение статусов с ручным копированием последней фразы (включая выключенную историю).
+  - Воспроизведение звуковых сигналов `START_WAV`/`STOP_WAV` через output-поток `cpal` (`src/audio/chime.rs`), снижение приоритета только потока импорта на Linux (`src/asr/worker.rs`) и XDG-автозапуск `~/.config/autostart/dictor.desktop` с корректным экранированием и поддержкой `$APPIMAGE` (`src/storage/autostart.rs`).
+  - Встроенное HTTPS-обновление на чистом Rust (`ureq` + `rustls` + `webpki-roots` + `sha2`, `src/update/`) с проверкой официальных хостов GitHub, запретом дубликатов SHA-256 и ссылок при распаковке `.tar.gz`, атомарной заменой с `.bak`-откатом для `.tar.gz` и `AppImage`, и ссылкой на `.deb` без подмены `/usr/bin/dictor`.
+  - Упаковка `packaging/linux/`, `scripts/build-linux.sh` (`Dictor-linux-x86_64.tar.gz`, `dictor_0.4.0_amd64.deb`, `Dictor-linux-x86_64.AppImage`, правило `70-dictor.rules` с `TAG+="uaccess"`, помощник `setup-input.sh`), Linux-джобы в `.github/workflows/ci.yml` и `release.yml`, тесты `tests/linux_port.rs` и `tests/update_smoke.rs`.
+  - Утверждена поправка конституции `1.3.0 → 1.4.0` с добавлением платформы Linux.
+
 ## [0.3.2] - 2026-12-21
 
 ### Исправлено

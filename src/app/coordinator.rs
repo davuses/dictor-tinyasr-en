@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use crossbeam_channel::unbounded;
 use crossbeam_channel::{Receiver, Sender};
 
@@ -60,6 +60,8 @@ impl WakeHandle {
 
 #[cfg(target_os = "macos")]
 use crate::ui::macos::WakeHandle;
+#[cfg(target_os = "linux")]
+use crate::ui::linux::WakeHandle;
 
 fn spawn_wake_bridge<T: Send + 'static>(
     name: &str,
@@ -86,7 +88,7 @@ enum InternalEvent {
     Settings(SettingsAction),
     Import(ImportAction),
     Update(UpdateUiEvent),
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     Tray(TrayAction),
     PasteFinished {
         session_id: u64,
@@ -123,7 +125,12 @@ pub fn run_application(
         crate::ui::macos::run_macos_application(engine, instance_guard)
     }
 
-    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    #[cfg(target_os = "linux")]
+    {
+        crate::ui::linux::run_linux_application(engine, instance_guard, None)
+    }
+
+    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
     {
         let _ = (engine, instance_guard);
         Err("Платформа не поддерживается".into())
@@ -172,6 +179,8 @@ pub(crate) struct AppCoordinator {
     update_status: UpdateStatus,
     pending_apply: Option<StagedUpdate>,
     last_auto_check_tick: Instant,
+    #[cfg(target_os = "linux")]
+    last_dictated_text: Option<String>,
 }
 
 impl AppCoordinator {
@@ -316,6 +325,107 @@ impl AppCoordinator {
         })
     }
 
+    #[cfg(target_os = "linux")]
+    pub(crate) fn new_linux(engine: AsrEngine) -> Result<Self, String> {
+        let (config, history, draft_path, recovered_draft) = Self::init_storage();
+        let (event_tx, event_rx) = unbounded::<InternalEvent>();
+        let wake = WakeHandle;
+
+        let (hk_tx, hk_rx) = unbounded::<HotkeyCommand>();
+        spawn_wake_bridge("hk-bridge", hk_rx, event_tx.clone(), wake, InternalEvent::Hotkey)?;
+
+        let hook = PlatformKeyboardHook::install(
+            config.hotkey.clone(),
+            config.trigger_mode,
+            config.hold_threshold_ms,
+            hk_tx,
+        )?;
+
+        let ev_tx_asr = event_tx.clone();
+        let asr = AsrWorkerHandle::spawn(
+            engine,
+            Box::new(move |ev| {
+                let _ = ev_tx_asr.send(InternalEvent::Asr(ev));
+                wake.post();
+            }),
+        );
+
+        let ev_tx_upd = event_tx.clone();
+        let updater = UpdateHandle::spawn(Box::new(move |ev| {
+            let _ = ev_tx_upd.send(InternalEvent::Update(ev));
+            wake.post();
+        }));
+
+        let (set_tx, set_rx) = unbounded::<SettingsAction>();
+        spawn_wake_bridge(
+            "settings-bridge",
+            set_rx,
+            event_tx.clone(),
+            wake,
+            InternalEvent::Settings,
+        )?;
+
+        let (tray_tx, tray_rx) = unbounded::<TrayAction>();
+        spawn_wake_bridge("tray-bridge", tray_rx, event_tx.clone(), wake, InternalEvent::Tray)?;
+
+        let mut tray = TrayController::install(tray_tx, wake)?;
+        tray.set_state(IconState::Idle, &config.hotkey.display_label());
+        tray.set_history(&history.items);
+
+        let overlay = OverlayWindow::create()?;
+        let settings = SettingsWindow::create(config.clone(), set_tx, wake)?;
+        #[cfg(target_os = "linux")]
+        settings.set_history(&history.items);
+        let (import_tx, import_rx) = unbounded();
+        spawn_wake_bridge(
+            "import-bridge",
+            import_rx,
+            event_tx.clone(),
+            wake,
+            InternalEvent::Import,
+        )?;
+        let import = ImportWindow::create(import_tx, wake)?;
+
+        Ok(Self {
+            wake,
+            overlay_model: OverlayModel {
+                show_live_text: config.show_live_text,
+                ..Default::default()
+            },
+            config,
+            history,
+            paused: false,
+            tray,
+            overlay,
+            settings,
+            import,
+            import_cancel: None,
+            _hook: hook,
+            asr,
+            updater,
+            active_audio: None,
+            mic_test_audio: None,
+            paste_worker: None,
+            event_tx,
+            event_rx,
+            active_session_id: 0,
+            active_cancel_flag: None,
+            active_recording: None,
+            capture_started_at: None,
+            capture_target: None,
+            draft_path,
+            recovered_draft,
+            state: DictationState::Idle,
+            asr_failed: false,
+            session_status: None,
+            error_hide_ticks: 0,
+            update_status: UpdateStatus::Idle,
+            pending_apply: None,
+            last_auto_check_tick: Instant::now(),
+            last_dictated_text: None,
+        })
+    }
+
     pub(crate) fn on_startup(&mut self) {
         if self.recovered_draft {
             self.show_status(OverlayPhase::Notice(
@@ -327,7 +437,32 @@ impl AppCoordinator {
         #[cfg(not(target_os = "macos"))]
         let needs_ax = false;
 
-        if !self.config.first_run_completed || needs_ax {
+        #[cfg(target_os = "linux")]
+        let needs_linux_onboarding = {
+            let no_tray = !self.tray.is_host_available();
+            let caps = crate::hotkey::linux::LinuxKeyboardHook::capabilities();
+            let no_overlay = !self.overlay.has_visual_indicator();
+            if no_tray {
+                self.settings.set_banner(Some(
+                    "Системный трей недоступен (например, чистый Debian GNOME без расширения AppIndicator). Все действия доступны прямо в этом окне.",
+                ));
+            } else if no_overlay {
+                self.settings.set_banner(Some(
+                    "Плавающая панель и уведомления недоступны — для безопасности запись разрешена только при открытом окне Настроек.",
+                ));
+            } else if caps.backend == crate::hotkey::linux::HotkeyBackendKind::CliOnly {
+                self.settings.set_banner(Some(
+                    "Глобальные клавиши не настроены: включите доступ uaccess ниже или назначьте системную клавишу на `dictor --toggle`.",
+                ));
+            }
+            no_tray
+                || no_overlay
+                || caps.backend == crate::hotkey::linux::HotkeyBackendKind::CliOnly
+        };
+        #[cfg(not(target_os = "linux"))]
+        let needs_linux_onboarding = false;
+
+        if !self.config.first_run_completed || needs_ax || needs_linux_onboarding {
             self.settings.show(&self.config);
         }
 
@@ -366,6 +501,101 @@ impl AppCoordinator {
             self.settings.refresh_accessibility_status();
         }
         self.sync_macos_dock();
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn drain_and_sync_linux(&mut self) {
+        self.drain_events();
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn on_tick_linux(&mut self, check_env: bool) {
+        self.on_ui_tick();
+        if crate::hotkey::linux::take_portal_toggle() {
+            let _ = self.handle_ipc_command(crate::app::single_instance::IpcCommand::Toggle);
+        }
+        if self.state == DictationState::Capturing && !self.overlay.has_visual_indicator() && !self.settings.is_visible() {
+            self.settings.show(&self.config);
+        }
+        if check_env {
+            let _ = crate::ui::linux::apply_theme_if_changed(false);
+            let had_tray = self.tray.is_host_available();
+            let has_tray = self.tray.refresh_host_available();
+            if had_tray && !has_tray {
+                self.settings.set_banner(Some(
+                    "Трей стал недоступен — управление перенесено в окно Настроек.",
+                ));
+                self.settings.show(&self.config);
+            }
+            if self.settings.is_visible() {
+                self.settings.refresh_capabilities_ui();
+            }
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn handle_ipc_command(
+        &mut self,
+        cmd: crate::app::single_instance::IpcCommand,
+    ) -> crate::app::single_instance::IpcReply {
+        use crate::app::single_instance::{IpcCommand, IpcReply};
+        match cmd {
+            IpcCommand::Settings => {
+                self.settings.show(&self.config);
+                IpcReply::Ok
+            }
+            IpcCommand::Toggle => self.handle_ipc_command(match self.state {
+                DictationState::Idle => IpcCommand::Start,
+                DictationState::Capturing => IpcCommand::Stop,
+                _ => return IpcReply::Busy,
+            }),
+            IpcCommand::Start => {
+                if self.paused || !self.config.first_run_completed || crate::hotkey::linux::session_locked() {
+                    return IpcReply::Denied;
+                }
+                match self.state {
+                    DictationState::Idle => {
+                        self.stop_mic_test();
+                        self.start_dictation();
+                        if self.state == DictationState::Capturing {
+                            PlatformKeyboardHook::mark_manual_recording();
+                            IpcReply::Ok
+                        } else {
+                            IpcReply::Denied
+                        }
+                    }
+                    DictationState::Capturing => IpcReply::Ok,
+                    _ => IpcReply::Busy,
+                }
+            }
+            IpcCommand::Stop => {
+                if self.state == DictationState::Capturing {
+                    let target = current_target();
+                    let was_listening = self.overlay_model.phase == OverlayPhase::Listening;
+                    self.stop_capture(target, false);
+                    chime::play_stop(self.config.sound_cues && was_listening);
+                }
+                IpcReply::Ok
+            }
+            IpcCommand::Cancel => {
+                self.cancel_dictation();
+                IpcReply::Ok
+            }
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn capture_session(&self) -> u64 {
+        self.active_session_id
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn capture_readiness(&self) -> Option<bool> {
+        if self.state != DictationState::Capturing {
+            Some(false)
+        } else {
+            self.active_audio.as_ref().filter(|audio| audio.has_started()).map(|_| true)
+        }
     }
 
     fn on_ui_tick(&mut self) {
@@ -410,7 +640,7 @@ impl AppCoordinator {
                 InternalEvent::Settings(sact) => self.on_settings_action(sact),
                 InternalEvent::Import(action) => self.on_import_action(action),
                 InternalEvent::Update(uev) => self.on_update_event(uev),
-                #[cfg(target_os = "macos")]
+                #[cfg(any(target_os = "macos", target_os = "linux"))]
                 InternalEvent::Tray(act) => self.on_tray_action(act),
                 InternalEvent::PasteFinished {
                     session_id,
@@ -448,6 +678,8 @@ impl AppCoordinator {
         }
         #[cfg(target_os = "macos")]
         crate::ui::macos::request_quit();
+        #[cfg(target_os = "linux")]
+        crate::ui::linux::request_quit();
     }
 
     fn drain_audio(&mut self) {
@@ -498,13 +730,17 @@ impl AppCoordinator {
         } else {
             IconState::Idle
         };
+        #[cfg(target_os = "linux")]
+        self.settings.set_recording_state(self.state == DictationState::Capturing, self.paused);
         self.tray
             .set_state(icon, &self.config.hotkey.display_label());
     }
 
     fn sync_tray_history(&mut self) {
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
         self.tray.set_history(&self.history.items);
+        #[cfg(target_os = "linux")]
+        self.settings.set_history(&self.history.items);
     }
 
     fn toggle_pause(&mut self) {
@@ -551,6 +787,20 @@ impl AppCoordinator {
     }
 
     fn start_dictation(&mut self) {
+        #[cfg(target_os = "linux")]
+        if crate::hotkey::linux::session_locked() || !self.config.first_run_completed {
+            PlatformKeyboardHook::abort_recording();
+            return;
+        }
+        #[cfg(target_os = "linux")]
+        if !self.overlay.has_visual_indicator() && !self.settings.is_visible() {
+            PlatformKeyboardHook::abort_recording();
+            self.settings.set_banner(Some(
+                "Нет доступной панели или уведомлений — запись разрешена только при открытом окне Настроек.",
+            ));
+            self.settings.show(&self.config);
+            return;
+        }
         let result = recordings::folder()
             .map_err(|error| error.to_string())
             .and_then(|folder| {
@@ -585,6 +835,8 @@ impl AppCoordinator {
     }
 
     fn stop_capture(&mut self, paste_target: Option<WindowTarget>, cancelled: bool) {
+        #[cfg(target_os = "linux")]
+        let paste_target = paste_target.filter(|&win| self.capture_target == Some(win));
         self.state = DictationState::Stopping {
             cancelled,
             paste_target,
@@ -736,6 +988,14 @@ impl AppCoordinator {
                         ));
                     }
                 }
+                #[cfg(target_os = "linux")]
+                {
+                    if std::process::Command::new("xdg-open").arg(&folder).spawn().is_err() {
+                        self.show_status(OverlayPhase::Error(
+                            "Не удалось открыть папку записей".into(),
+                        ));
+                    }
+                }
             }
             Err(error) => self.show_status(OverlayPhase::Error(error.to_string())),
         }
@@ -795,6 +1055,11 @@ impl AppCoordinator {
                 }
                 self.history.push_phrase(&text, language);
                 self.sync_tray_history();
+                #[cfg(target_os = "linux")]
+                {
+                    self.last_dictated_text = Some(text.clone());
+                    self.settings.set_last_result_notice(Some("Последнюю фразу можно скопировать вручную."));
+                }
                 let history_saved =
                     !self.config.persist_history || self.history.save_default_location().is_ok();
                 if transcript_saved
@@ -804,6 +1069,10 @@ impl AppCoordinator {
                     let _ = DraftSession::clear(path);
                 }
 
+                // A missing Linux target means manual copy, still on the clipboard worker.
+                #[cfg(target_os = "linux")]
+                let target = paste_target.unwrap_or_default();
+                #[cfg(not(target_os = "linux"))]
                 let Some(target) = paste_target else {
                     self.end_session();
                     return;
@@ -865,17 +1134,46 @@ impl AppCoordinator {
                     "clipboard",
                     "Automatic input did not complete",
                 );
-                self.session_status = Some(OverlayPhase::Error(error));
+                #[cfg(not(target_os = "linux"))]
+                { self.session_status = Some(OverlayPhase::Error(error)); }
+                #[cfg(target_os = "linux")]
+                self.session_status.get_or_insert(OverlayPhase::Error(error));
+                #[cfg(target_os = "linux")]
+                {
+                    self.settings.set_last_result_notice(Some(
+                        "Не удалось скопировать фразу автоматически — используйте кнопку ниже.",
+                    ));
+                    self.settings.show(&self.config);
+                }
+            }
+            PasteOutcome::CopiedManual(msg) => {
+                #[cfg(not(target_os = "linux"))]
+                { self.session_status = Some(OverlayPhase::Notice(msg)); }
+                #[cfg(target_os = "linux")]
+                self.session_status.get_or_insert(OverlayPhase::Notice(msg));
+                #[cfg(target_os = "linux")]
+                self.settings.set_last_result_notice(Some(
+                    "Скопировано — вставьте вручную. Прежний буфер не восстановлен.",
+                ));
             }
             PasteOutcome::SentRestoreFailed => {
                 self.session_status = Some(OverlayPhase::Notice(
                     "Ввод отправлен. Не удалось восстановить буфер обмена.".into(),
                 ));
             }
-            PasteOutcome::EmptySkipped
-            | PasteOutcome::PastedRestored
-            | PasteOutcome::SentWithoutClipboard
-            | PasteOutcome::SentClipboardChanged => {}
+            PasteOutcome::PastedRestored => {
+                #[cfg(target_os = "linux")]
+                self.settings.set_last_result_notice(Some(
+                    "Команда вставки отправлена.",
+                ));
+            }
+            PasteOutcome::SentWithoutClipboard | PasteOutcome::SentClipboardChanged => {
+                #[cfg(target_os = "linux")]
+                self.settings.set_last_result_notice(Some(
+                    "Команда вставки отправлена. Буфер не восстановлен, новые данные не изменены.",
+                ));
+            }
+            PasteOutcome::EmptySkipped => {}
         }
         self.end_session();
     }
@@ -931,7 +1229,11 @@ impl AppCoordinator {
                 let prev_last_check = self.config.last_update_check_unix_ms;
                 let auto_updates_enabled_now =
                     !self.config.auto_check_updates && new_cfg.auto_check_updates;
+                #[cfg(target_os = "linux")]
+                let completed = self.config.first_run_completed;
                 self.config = new_cfg.sanitized();
+                #[cfg(target_os = "linux")]
+                { self.config.first_run_completed |= completed; }
                 self.config.last_update_check_unix_ms =
                     self.config.last_update_check_unix_ms.max(prev_last_check);
                 let _ = self.config.save_default_location();
@@ -992,6 +1294,10 @@ impl AppCoordinator {
                     self.config.first_run_completed = true;
                     let _ = self.config.save_default_location();
                 }
+                #[cfg(target_os = "linux")]
+                if self.state == DictationState::Capturing && !self.overlay.has_visual_indicator() {
+                    return;
+                }
                 self.settings.hide();
             }
             SettingsAction::ExitRequested => {
@@ -1002,6 +1308,39 @@ impl AppCoordinator {
                 }
                 self.request_exit();
             }
+            #[cfg(target_os = "linux")]
+            SettingsAction::ManualToggle => {
+                if !self.config.first_run_completed {
+                    self.config.first_run_completed = true;
+                    let _ = self.config.save_default_location();
+                }
+                let _ = self.handle_ipc_command(crate::app::single_instance::IpcCommand::Toggle);
+                // A click in our own window is not a paste target.
+                self.capture_target = None;
+            }
+            #[cfg(target_os = "linux")]
+            SettingsAction::ManualCancel => {
+                let _ = self.handle_ipc_command(crate::app::single_instance::IpcCommand::Cancel);
+            }
+            #[cfg(target_os = "linux")]
+            SettingsAction::ManualPause => self.toggle_pause(),
+            #[cfg(target_os = "linux")]
+            SettingsAction::ManualCopyLast => {
+                if let Some(last) = self.last_dictated_text.as_deref() {
+                    match crate::ui::linux::copy_from_window(last) {
+                        Ok(()) => self.settings.set_last_result_notice(Some(
+                            "Последняя фраза скопирована. Прежний буфер не восстановлен.",
+                        )),
+                        Err(err) => self.settings.set_last_result_notice(Some(&format!(
+                            "Не удалось скопировать: {err}"
+                        ))),
+                    }
+                }
+            }
+            #[cfg(target_os = "linux")]
+            SettingsAction::OpenRecordings => self.open_recordings(),
+            #[cfg(target_os = "linux")]
+            SettingsAction::RecoverRecording => self.recover_recording(),
         }
     }
 
@@ -1104,6 +1443,14 @@ impl AppCoordinator {
         {
             return;
         }
+        #[cfg(target_os = "linux")]
+        if crate::update::linux_requires_download_link() {
+            if let Err(message) = open_url_in_browser(&target.asset_url) {
+                self.update_status = UpdateStatus::Error { message, manual: true };
+                self.sync_update_ui();
+            }
+            return;
+        }
         self.update_status = UpdateStatus::Downloading {
             version: target.version.to_string(),
             received_bytes: 0,
@@ -1120,15 +1467,15 @@ impl AppCoordinator {
                 checked_at_unix_ms,
                 result,
             } => {
+                if !manual || result.is_ok() {
+                    self.config.last_update_check_unix_ms = checked_at_unix_ms;
+                    let _ = self.config.save_default_location();
+                }
                 match result {
                     Ok(Some(target)) => {
-                        self.config.last_update_check_unix_ms = checked_at_unix_ms;
-                        let _ = self.config.save_default_location();
                         self.update_status = UpdateStatus::Available(target);
                     }
                     Ok(None) => {
-                        self.config.last_update_check_unix_ms = checked_at_unix_ms;
-                        let _ = self.config.save_default_location();
                         self.update_status = if manual {
                             UpdateStatus::UpToDate {
                                 current_version: crate::update::current_version().to_string(),

@@ -1,0 +1,28 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Dictor
+Name[ru]=Диктор
+GenericName=Offline Voice Dictation
+GenericName[ru]=Локальная офлайн-диктовка
+Comment=Offline speech-to-text and audio file transcription powered by tinyasr
+Comment[ru]=Офлайн-диктовка и расшифровка аудио на базе tinyasr и Silero VAD
+Exec=dictor
+TryExec=dictor
+Icon=dictor
+Terminal=false
+Categories=AudioVideo;Utility;Accessibility;
+Keywords=dictation;whisper;speech;voice;asr;tinyasr;диктовка;голос;
+StartupNotify=false
+StartupWMClass=com.tinyasr.dictor
+Actions=Toggle;Settings;
+
+[Desktop Action Toggle]
+Name=Toggle Dictation
+Name[ru]=Начать/остановить диктовку
+Exec=dictor --toggle
+
+[Desktop Action Settings]
+Name=Settings
+Name[ru]=Настройки
+Exec=dictor --settings

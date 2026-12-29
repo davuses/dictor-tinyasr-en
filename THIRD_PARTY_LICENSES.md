@@ -1,6 +1,6 @@
 # Third-Party Licenses & Dependency Inventory
 
-This document lists third-party models, vendored source code, and locked Rust crates included in or linked by **Dictor (`dictor.exe` / `Dictor.app`)** alongside the project license (**[GNU GPL v3.0](LICENSE)**).
+This document lists third-party models, vendored source code, and locked Rust crates included in or linked by **Dictor (`dictor.exe` / `Dictor.app` / `dictor`)** alongside the project license (**[GNU GPL v3.0](LICENSE)**).
 
 ## 1. Models & Core Audio/ML Components
 
@@ -48,7 +48,7 @@ This document lists third-party models, vendored source code, and locked Rust cr
 ### GPL-3.0-or-later (2)
 
 - `tinyasr 0.1.0`
-- `tinyasr-desktop 0.1.0` — https://github.com/sefga/dictor-tinyasr
+- `tinyasr-desktop 0.4.0` — https://github.com/sefga/dictor-tinyasr
 
 ### MIT (16)
 
@@ -78,6 +78,26 @@ This document lists third-party models, vendored source code, and locked Rust cr
 - `crc32fast 1.5.6` — https://github.com/srijs/rust-crc32fast
 - `crossbeam-channel 0.5.17` — https://github.com/crossbeam-rs/crossbeam
 - `crossbeam-utils 0.8.23` — https://github.com/crossbeam-rs/crossbeam
+
+## 3. Additional Locked Crates for Linux (`x86_64-unknown-linux-gnu`, v0.4.0)
+
+Все версии приведены по актуальному `Cargo.lock` и совместимы с `GPL-3.0-or-later`:
+
+- `gtk4 0.9.7` — `MIT` (GTK4 bindings, runtime dynamic link to system `libgtk-4-1`)
+- `libc 0.2.192` — `MIT OR Apache-2.0`
+- `x11rb 0.13.2` — `MIT OR Apache-2.0` (pure-Rust X11/XInput2/XTest/XFixes client)
+- `wayland-client 0.31.15`, `wayland-protocols 0.32.13`, `wayland-protocols-wlr 0.3.12` — `MIT` (pure-Rust Wayland & data-control protocols)
+- `ksni 0.3.9` — `MIT` (`StatusNotifierItem` D-Bus tray, blocking mode)
+- `async-io 2.7.0`, `futures-lite 2.7.0` — `Apache-2.0 OR MIT` (timeouts and cancellable portal streams)
+- `zbus 5.19.2` — `MIT` (pure-Rust D-Bus client for portals, notifications, and `systemd-logind`)
+- `ureq 3.6.1` — `MIT OR Apache-2.0` (HTTPS updater client without OpenSSL or `aws-lc-rs`)
+- `rustls 0.23.49` — `Apache-2.0 OR ISC OR MIT`
+- `ring 0.17.14` — `Apache-2.0 AND ISC`
+- `webpki-roots 1.0.12` — `CDLA-Permissive-2.0` (Mozilla root CA bundle)
+- `sha2 0.10.9` — `MIT OR Apache-2.0`
+- `tar 0.4.47` — `MIT OR Apache-2.0`
+
+*Примечание:* `libgtk4-layer-shell.so.0` не линкуется при сборке и загружается опционально через `dlopen` во время запуска (из AppImage или при наличии в системе). В AppImage включаются уведомления о лицензиях поставляемых динамических библиотек в `usr/share/doc/dictor/`. Полный граф транзитивных зависимостей зафиксирован в `Cargo.lock`.
 - `dasp_sample 0.11.0` — https://github.com/rustaudio/sample.git
 - `find-msvc-tools 0.1.16` — https://github.com/rust-lang/cc-rs
 - `flate2 1.1.11` — https://github.com/rust-lang/flate2-rs

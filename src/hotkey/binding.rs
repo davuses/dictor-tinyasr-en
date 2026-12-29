@@ -88,7 +88,24 @@ impl ModifierKey {
                 Self::RShift => "RShift",
             }
         }
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(target_os = "linux")]
+        {
+            match self {
+                Self::Ctrl => "Ctrl",
+                Self::LCtrl => "LCtrl",
+                Self::RCtrl => "RCtrl",
+                Self::Win => "Super",
+                Self::LWin => "LSuper",
+                Self::RWin => "RSuper",
+                Self::Alt => "Alt",
+                Self::LAlt => "LAlt",
+                Self::RAlt => "RAlt",
+                Self::Shift => "Shift",
+                Self::LShift => "LShift",
+                Self::RShift => "RShift",
+            }
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
         {
             match self {
                 Self::Ctrl => "Ctrl",
@@ -177,7 +194,9 @@ impl HotkeyBinding {
         if *self == Self::default() {
             #[cfg(target_os = "macos")]
             return "Option + Command (⌥ + ⌘)".into();
-            #[cfg(not(target_os = "macos"))]
+            #[cfg(target_os = "linux")]
+            return "Ctrl + Super".into();
+            #[cfg(not(any(target_os = "macos", target_os = "linux")))]
             return "Ctrl + Win".into();
         }
         let mut parts: Vec<String> = self
@@ -216,13 +235,17 @@ pub fn vk_label(vk: u32) -> String {
         VK_LWIN => {
             #[cfg(target_os = "macos")]
             return "LCommand".into();
-            #[cfg(not(target_os = "macos"))]
+            #[cfg(target_os = "linux")]
+            return "LSuper".into();
+            #[cfg(not(any(target_os = "macos", target_os = "linux")))]
             return "LWin".into();
         }
         VK_RWIN => {
             #[cfg(target_os = "macos")]
             return "RCommand".into();
-            #[cfg(not(target_os = "macos"))]
+            #[cfg(target_os = "linux")]
+            return "RSuper".into();
+            #[cfg(not(any(target_os = "macos", target_os = "linux")))]
             return "RWin".into();
         }
         VK_LCONTROL => {
@@ -373,6 +396,101 @@ pub fn vk_to_macos_keycode(vk: u32) -> Option<u16> {
     Some(code)
 }
 
+/// Переводит Linux `evdev` код клавиши (`KEY_*` из `linux/input-event-codes.h`) в канонический VK-код.
+#[cfg(any(target_os = "linux", test))]
+pub fn evdev_code_to_vk(code: u16) -> Option<u32> {
+    let vk = match code {
+        1 => VK_ESCAPE,     // KEY_ESC
+        2 => b'1' as u32,   // KEY_1
+        3 => b'2' as u32,
+        4 => b'3' as u32,
+        5 => b'4' as u32,
+        6 => b'5' as u32,
+        7 => b'6' as u32,
+        8 => b'7' as u32,
+        9 => b'8' as u32,
+        10 => b'9' as u32,
+        11 => b'0' as u32,
+        14 => VK_BACK,      // KEY_BACKSPACE
+        15 => VK_TAB,       // KEY_TAB
+        16 => b'Q' as u32,
+        17 => b'W' as u32,
+        18 => b'E' as u32,
+        19 => b'R' as u32,
+        20 => b'T' as u32,
+        21 => b'Y' as u32,
+        22 => b'U' as u32,
+        23 => b'I' as u32,
+        24 => b'O' as u32,
+        25 => b'P' as u32,
+        28 | 96 => VK_RETURN, // KEY_ENTER / KEY_KPENTER
+        29 => VK_LCONTROL,    // KEY_LEFTCTRL
+        30 => b'A' as u32,
+        31 => b'S' as u32,
+        32 => b'D' as u32,
+        33 => b'F' as u32,
+        34 => b'G' as u32,
+        35 => b'H' as u32,
+        36 => b'J' as u32,
+        37 => b'K' as u32,
+        38 => b'L' as u32,
+        42 => VK_LSHIFT, // KEY_LEFTSHIFT
+        44 => b'Z' as u32,
+        45 => b'X' as u32,
+        46 => b'C' as u32,
+        47 => b'V' as u32,
+        48 => b'B' as u32,
+        49 => b'N' as u32,
+        50 => b'M' as u32,
+        54 => VK_RSHIFT,   // KEY_RIGHTSHIFT
+        56 => VK_LMENU,    // KEY_LEFTALT
+        57 => VK_SPACE,    // KEY_SPACE
+        58 => VK_CAPITAL,  // KEY_CAPSLOCK
+        59..=68 => VK_F1 + (code - 59) as u32, // KEY_F1..=KEY_F10
+        87 => VK_F1 + 10,  // KEY_F11
+        88 => VK_F1 + 11,  // KEY_F12
+        97 => VK_RCONTROL, // KEY_RIGHTCTRL
+        100 => VK_RMENU,   // KEY_RIGHTALT
+        119 => VK_PAUSE,   // KEY_PAUSE
+        125 => VK_LWIN,    // KEY_LEFTMETA (Super)
+        126 => VK_RWIN,    // KEY_RIGHTMETA (Super)
+        183..=194 => VK_F1 + 12 + (code - 183) as u32, // KEY_F13..=KEY_F24
+        _ => return None,
+    };
+    Some(vk)
+}
+
+/// Обратный перевод канонического VK-кода в Linux `evdev` код клавиши (`KEY_*`).
+#[cfg(any(target_os = "linux", test))]
+pub fn vk_to_evdev_code(vk: u32) -> Option<u16> {
+    let code = match vk {
+        VK_ESCAPE => 1,
+        VK_BACK => 14,
+        VK_TAB => 15,
+        VK_RETURN => 28,
+        VK_LCONTROL => 29,
+        VK_LSHIFT => 42,
+        VK_RSHIFT => 54,
+        VK_LMENU => 56,
+        VK_SPACE => 57,
+        VK_CAPITAL => 58,
+        VK_RCONTROL => 97,
+        VK_RMENU => 100,
+        VK_PAUSE => 119,
+        VK_LWIN => 125,
+        VK_RWIN => 126,
+        v if (VK_F1..=VK_F1 + 9).contains(&v) => 59 + (v - VK_F1) as u16,
+        v if v == VK_F1 + 10 => 87,
+        v if v == VK_F1 + 11 => 88,
+        v if (VK_F1 + 12..=VK_F24).contains(&v) => 183 + (v - (VK_F1 + 12)) as u16,
+        0x30..=0x39 | 0x41..=0x5A => {
+            return (2_u16..=50).find(|&c| evdev_code_to_vk(c) == Some(vk));
+        }
+        _ => return None,
+    };
+    Some(code)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -383,8 +501,42 @@ mod tests {
         assert!(b.is_valid());
         #[cfg(target_os = "macos")]
         assert_eq!(b.display_label(), "Option + Command (⌥ + ⌘)");
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(target_os = "linux")]
+        assert_eq!(b.display_label(), "Ctrl + Super");
+        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
         assert_eq!(b.display_label(), "Ctrl + Win");
+    }
+
+    #[test]
+    fn linux_evdev_keycode_roundtrip() {
+        for vk in [
+            VK_LWIN,
+            VK_RWIN,
+            VK_LMENU,
+            VK_RMENU,
+            VK_LCONTROL,
+            VK_RCONTROL,
+            VK_LSHIFT,
+            VK_RSHIFT,
+            VK_ESCAPE,
+            VK_SPACE,
+            VK_TAB,
+            VK_RETURN,
+            VK_BACK,
+            VK_PAUSE,
+            VK_CAPITAL,
+            b'V' as u32,
+            b'A' as u32,
+            b'Z' as u32,
+            b'0' as u32,
+            b'9' as u32,
+            VK_F1,
+            VK_F12,
+            VK_F24,
+        ] {
+            let code = vk_to_evdev_code(vk).expect("evdev code exists");
+            assert_eq!(evdev_code_to_vk(code), Some(vk));
+        }
     }
 
     #[test]

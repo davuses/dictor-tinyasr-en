@@ -1,0 +1,48 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = "configure" ]; then
+    echo "Диктор (Dictor): на Wayland для глобальных клавиш (Push-to-Talk, Esc)"
+    echo "доступно опциональное udev-правило TAG+=\"uaccess\" (только активная локальная сессия,"
+    echo "без добавления пользователя в группу input). Прокси-скрипт: /usr/share/dictor/setup-input.sh"
+
+    echo "Внимание: все процессы активного пользователя смогут читать клавиши и имитировать ввод."
+    enable_input=""
+    case "${DICTOR_SETUP_INPUT:-}" in
+        1|yes|true|YES|TRUE)
+            enable_input="yes"
+            ;;
+        0|no|false|NO|FALSE)
+            enable_input="no"
+            ;;
+        *)
+            if [ -t 0 ] && [ -z "${DEBIAN_FRONTEND:-}" -o "${DEBIAN_FRONTEND:-}" != "noninteractive" ]; then
+                printf "Включить доступ к устройствам ввода через uaccess сейчас? [y/N]: "
+                read -r reply || reply=""
+                case "$reply" in
+                    y|Y|yes|YES|д|Д|да|ДА) enable_input="yes" ;;
+                    *) enable_input="no" ;;
+                esac
+            else
+                enable_input="no"
+            fi
+            ;;
+    esac
+
+    if [ "$enable_input" = "yes" ] && [ -x /usr/share/dictor/setup-input.sh ]; then
+        /usr/share/dictor/setup-input.sh install || echo "Предупреждение: не удалось применить udev-правило (можно повторить из Настроек Диктора)."
+    else
+        echo "Доступ uaccess не включён автоматически. При необходимости включите его в Настройках Диктора"
+        echo "или командой: sudo /usr/share/dictor/setup-input.sh install"
+        echo "Отзыв: sudo /usr/share/dictor/setup-input.sh remove"
+    fi
+
+    if command -v update-desktop-database >/dev/null 2>&1; then
+        update-desktop-database -q /usr/share/applications || true
+    fi
+    if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+        gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor || true
+    fi
+fi
+
+exit 0

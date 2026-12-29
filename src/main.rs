@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(not(target_os = "linux"))]
 use tinyasr_desktop::app::coordinator::run_application;
+#[cfg(not(target_os = "linux"))]
 use tinyasr_desktop::app::single_instance::{InstanceCheck, acquire_or_notify_existing};
 use tinyasr_desktop::asr::engine::AsrEngine;
 use tinyasr_desktop::update::apply::{run_apply_update_mode, run_cleanup_update_mode};
@@ -48,6 +50,11 @@ fn show_error_box(msg: &str) {
 }
 
 fn main() {
+    #[cfg(target_os = "linux")]
+    // SAFETY: no other threads have been started yet.
+    unsafe {
+        tinyasr_desktop::ui::linux::overlay::prepare_layer_shell()
+    };
     #[cfg(target_os = "windows")]
     unsafe {
         use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
@@ -69,28 +76,106 @@ fn main() {
         Ok(UpdateCliMode::Normal) => {}
         Err(error) => {
             show_error_box(&error);
-            return;
+            std::process::exit(2);
         }
     }
 
-    let instance_guard = match acquire_or_notify_existing() {
-        Ok(InstanceCheck::Primary(guard)) => guard,
-        Ok(InstanceCheck::AlreadyRunning) => return,
-        Err(error) => {
-            show_error_box(&error);
-            return;
-        }
-    };
+    #[cfg(target_os = "linux")]
+    {
+        use tinyasr_desktop::app::single_instance::{
+            IpcCommand, IpcReply, LinuxInstanceResult, acquire_or_send_command,
+        };
+        use tinyasr_desktop::ui::linux::run_linux_application;
 
-    let engine = match AsrEngine::load_embedded() {
-        Ok(e) => e,
-        Err(err) => {
+        let user_args: Vec<&str> = args.iter().skip(1).map(String::as_str).collect();
+
+        // Служебный режим cleanup-update мог передать значения флагов; не трактуем их как пользовательские команды.
+        let is_cleanup = args.iter().any(|a| a == "--cleanup-update");
+        let (cmd, spawn_if_absent) = if is_cleanup || user_args.is_empty() {
+            (IpcCommand::Settings, true)
+        } else if user_args.len() > 1 {
+            eprintln!(
+                "Ошибка: допустим только один ключ (--toggle, --start, --stop, --cancel, --settings)."
+            );
+            std::process::exit(2);
+        } else {
+            match user_args[0] {
+                "--settings" => (IpcCommand::Settings, true),
+                "--start" => (IpcCommand::Start, true),
+                "--toggle" => (IpcCommand::Toggle, true),
+                "--stop" => (IpcCommand::Stop, false),
+                "--cancel" => (IpcCommand::Cancel, false),
+                other => {
+                    eprintln!(
+                        "Неизвестный ключ: {other}. Допустимо: --toggle, --start, --stop, --cancel, --settings."
+                    );
+                    std::process::exit(2);
+                }
+            }
+        };
+
+        let instance_guard = match acquire_or_send_command(cmd, spawn_if_absent) {
+            Ok(LinuxInstanceResult::Primary(guard)) => guard,
+            Ok(LinuxInstanceResult::NoPrimary) => std::process::exit(0),
+            Ok(LinuxInstanceResult::Replied(IpcReply::Ok)) => std::process::exit(0),
+            Ok(LinuxInstanceResult::Replied(IpcReply::Busy)) => {
+                eprintln!("busy");
+                std::process::exit(1);
+            }
+            Ok(LinuxInstanceResult::Replied(IpcReply::Denied)) => {
+                eprintln!("denied");
+                std::process::exit(1);
+            }
+            Ok(LinuxInstanceResult::Replied(IpcReply::Invalid)) => {
+                eprintln!("invalid");
+                std::process::exit(1);
+            }
+            Err(error) => {
+                show_error_box(&error);
+                std::process::exit(1);
+            }
+        };
+
+        let engine = match AsrEngine::load_embedded() {
+            Ok(e) => e,
+            Err(err) => {
+                show_error_box(&err);
+                std::process::exit(1);
+            }
+        };
+
+        let initial_cmd = if !is_cleanup && !user_args.is_empty() {
+            Some(cmd)
+        } else {
+            None
+        };
+        if let Err(err) = run_linux_application(engine, &instance_guard, initial_cmd) {
             show_error_box(&err);
-            return;
+            std::process::exit(1);
         }
-    };
+    }
 
-    if let Err(err) = run_application(engine, &instance_guard) {
-        show_error_box(&err);
+    #[cfg(not(target_os = "linux"))]
+    {
+        let instance_guard = match acquire_or_notify_existing() {
+            Ok(InstanceCheck::Primary(guard)) => guard,
+            Ok(InstanceCheck::AlreadyRunning) => return,
+            Err(error) => {
+                show_error_box(&error);
+                return;
+            }
+        };
+
+        let engine = match AsrEngine::load_embedded() {
+            Ok(e) => e,
+            Err(err) => {
+                show_error_box(&err);
+                return;
+            }
+        };
+
+        if let Err(err) = run_application(engine, &instance_guard) {
+            show_error_box(&err);
+        }
     }
 }

@@ -1,30 +1,197 @@
 {
-  "active": false,
-  "taskScope": "Доработка интерфейса macOS для полного визуального единства с Windows, живой смены темы, корректного открытия и подтверждённой сборки на macos-15",
-  "phase": "DONE",
-  "featureDir": "specs/008-macos-ui-parity",
+  "active": true,
+  "taskScope": "Реализация specs/011-linux-port/ (Dictor 0.4.0 для Linux x86_64) после утверждения поправки конституции 1.4.0 и плана пользователем 2026-12-29.",
+  "phase": "VERIFYING",
   "allowedFiles": [
-    "src/ui/macos/widgets.rs",
-    "src/ui/macos/settings.rs",
-    "src/ui/macos/import.rs",
-    "src/ui/macos/overlay.rs",
-    "specs/008-macos-ui-parity/**",
-    ".specify/state.json"
+    "Cargo.toml",
+    "Cargo.lock",
+    "src/main.rs",
+    "src/app/coordinator.rs",
+    "src/app/single_instance.rs",
+    "src/asr/worker.rs",
+    "src/audio/chime.rs",
+    "src/clipboard/paste.rs",
+    "src/clipboard/paste/linux.rs",
+    "src/hotkey/mod.rs",
+    "src/hotkey/binding.rs",
+    "src/hotkey/linux.rs",
+    "src/storage/autostart.rs",
+    "src/ui/mod.rs",
+    "src/ui/linux/mod.rs",
+    "src/ui/linux/overlay.rs",
+    "src/ui/linux/tray.rs",
+    "src/ui/linux/settings.rs",
+    "src/ui/linux/import.rs",
+    "src/update/mod.rs",
+    "src/update/transport.rs",
+    "src/update/apply.rs",
+    "tests/linux_port.rs",
+    "tests/update_smoke.rs",
+    "packaging/linux/70-dictor.rules",
+    "packaging/linux/postinst",
+    "packaging/linux/postrm",
+    "packaging/linux/setup-input.sh",
+    "packaging/linux/control",
+    "packaging/linux/dictor.desktop",
+    "packaging/linux/dictor.svg",
+    "packaging/linux/AppRun",
+    "scripts/build-linux.sh",
+    ".github/workflows/ci.yml",
+    ".github/workflows/release.yml",
+    "README.md",
+    "CHANGELOG.md",
+    "THIRD_PARTY_LICENSES.md",
+    "specs/011-linux-port/verification.md"
   ],
   "verificationRequired": [
-    "cargo check --all-targets --locked --offline",
-    "cargo clippy --no-deps --all-targets --locked --offline -- -D warnings",
-    "cargo test --release --locked --offline",
-    "gh run watch (ci.yml macos-15 & windows)"
+    "cargo check --all-targets --locked",
+    "cargo clippy --no-deps --all-targets --locked -- -D warnings",
+    "cargo test --release --locked",
+    "cargo build --release --locked",
+    "file target/release/dictor",
+    "readelf -h -V target/release/dictor",
+    "ldd target/release/dictor",
+    "bash scripts/build-linux.sh",
+    "cd dist",
+    "tar -tzf Dictor-linux-x86_64.tar.gz",
+    "dpkg-deb -I dictor_0.4.0_amd64.deb",
+    "./Dictor-linux-x86_64.AppImage --appimage-extract",
+    "sha256sum -c SHA256SUMS.txt",
+    "SC-01–SC-06: specs/011-linux-port/quickstart.md",
+    "Windows/macOS CI, Android tests and APK signature"
   ],
   "verificationEvidence": {
-    "cargoCheckWindows": "PASS (0 errors, vendor/tinyasr LangInfo::code0 dead_code warning only)",
-    "cargoClippyWindows": "PASS (0 warnings with -D warnings on crate targets)",
-    "cargoTestReleaseWindows": "PASS (50 unit + 3 asr_smoke [2 fixture-dependent ignored] + 4 update_smoke [1 network-dependent ignored], 0 failed)",
-    "cargoBuildReleaseWindows": "PASS (target/release/dictor.exe = 39089152 bytes)",
-    "cargoDiffDeps": "Cargo.toml and Cargo.lock unmodified",
-    "githubActionsCI": "PASS run 48091591384 on commit b42a1bd (macOS Apple Silicon arm64 ID 147577788986: Check, Clippy -D warnings, Test release [46 unit + 3 asr_smoke + 4 update_smoke], Build and package Dictor.app [Dictor-macos-arm64.zip/.dmg], lipo=arm64, otool -L system Frameworks & /usr/lib only; Windows x86_64-pc-windows-msvc ID 147577793495: Check, Clippy, Test, Build, Upload)"
+    "cargo check --all-targets --locked": {
+      "status": "PASS",
+      "exitCode": 0,
+      "summary": "WSL Ubuntu 24.04, x86_64; успешно."
+    },
+    "cargo clippy --no-deps --all-targets --locked -- -D warnings": {
+      "status": "PASS",
+      "exitCode": 0,
+      "summary": "Без предупреждений в приложении; существующий dead_code в vendor/tinyasr не входит в --no-deps."
+    },
+    "cargo test --release --locked": {
+      "status": "PASS",
+      "exitCode": 0,
+      "summary": "Linux: 62 unit + 3 asr_smoke + 4 linux_port + 9 update_smoke = 78 passed, 5 ignored, 0 failed. В том числе отказ запуска до GTK и откат."
+    },
+    "cargo build --release --locked": {
+      "status": "PASS",
+      "exitCode": 0,
+      "summary": "Release x86-64, stripped."
+    },
+    "cargo test --release --locked --lib clipboard::paste::imp::tests::x11_private_selection_roundtrip -- --ignored --exact": {
+      "status": "PASS",
+      "exitCode": 0,
+      "summary": "WSLg: 1 passed, отдельный X11 selection, 5 MIME, включая 512 КиБ, восстановление, защита после смены владельца."
+    },
+    "file / readelf -h -V / ldd $CARGO_TARGET_DIR/release/dictor": {
+      "status": "PASS",
+      "exitCode": 0,
+      "summary": "x86-64, все зависимости найдены, максимальная версия GLIBC_2.39."
+    },
+    "bash scripts/build-linux.sh --skip-build": {
+      "status": "FAIL",
+      "exitCode": 1,
+      "summary": "Этот бинарник требует GLIBC_2.39, предел GLIBC_2.35. Блокировка публикации ожидаема и корректна."
+    },
+    "bash scripts/build-linux.sh --skip-build --allow-newer-glibc --optional-appimage": {
+      "status": "PASS",
+      "exitCode": 0,
+      "summary": "Только локальные tar.gz, deb и временный AppDir, без AppImage; не для публикации."
+    },
+    "tar -tzf; dpkg-deb -I/-c/-x/-e; cmp; sha256sum -c SHA256SUMS.txt": {
+      "status": "PASS",
+      "exitCode": 0,
+      "summary": "2/2: совпали суммы, ELF, документация и лицензии, setup-input.sh, 70-dictor.rules и maintainer scripts."
+    },
+    "dbus-run-session -- cargo test --release --locked --test linux_port gtk_settings_and_ipc_smoke -- --ignored --exact": {
+      "status": "PASS",
+      "exitCode": 0,
+      "summary": "WSLg: оба распакованных пакета × X11 и Wayland, 4/4. GTK, языки импорта, IPC, права профиля. Для X11 есть предупреждение EGL DRI3, рендер Cairo."
+    },
+    "dictor CLI: --stop / --cancel / --unknown / --toggle --cancel / --staging / --bak": {
+      "status": "PASS",
+      "exitCode": 0,
+      "summary": "Коды 0, 0, 2, 2, 2, 2."
+    },
+    "dbus-run-session: GlobalShortcuts test double": {
+      "status": "PASS",
+      "exitCode": 0,
+      "summary": "Подтверждены CreateSession, ранний Response и BindShortcuts; не проверяет физическое нажатие."
+    },
+    "dbus-run-session: dictor --apply-update (private TMPDIR)": {
+      "status": "PASS",
+      "exitCode": 0,
+      "summary": "Успешное обновление переносимой копии с пробелом в имени, сигнал готовности GTK, удаление staging и .bak, повторное подключение IPC."
+    },
+    "bash -n / sh -n; isolated setup-input.sh and embedded helper": {
+      "status": "PASS",
+      "exitCode": 0,
+      "summary": "Оба варианта: повторная установка, удаление, защита чужих файлов и ссылок, purge в тестовых путях. Настоящие права ОС не менялись."
+    },
+    "CI & Release: YAML, bash -n, isolated release gates": {
+      "status": "PASS",
+      "exitCode": 0,
+      "summary": "Linux steps совпадают. Не приняты незакрытая T030, новая открытая задача, неверная версия. Принят тестовый полный список. Публикация не запускалась."
+    },
+    "Windows: cargo check --all-targets --locked; cargo clippy --no-deps --all-targets --locked -- -D warnings; cargo test --release --locked": {
+      "status": "PASS",
+      "exitCode": 0,
+      "summary": "60 unit + 3 asr_smoke + 1 linux_port + 6 update_smoke = 70 passed, 4 ignored, 0 failed."
+    },
+    "cargo test --manifest-path android/rust/Cargo.toml --locked --offline": {
+      "status": "PASS",
+      "exitCode": 0,
+      "summary": "Windows-host: 166 passed, 0 failed, временный target удалён."
+    },
+    "Android apksig ApkVerifier (local APKs)": {
+      "status": "PASS",
+      "exitCode": 0,
+      "summary": "Два существующих APK, подписи v2 и v3 проверены, сертификаты совпадают между собой. Не новая сборка и не сравнение с опубликованным релизом."
+    },
+    "ubuntu-22.04 glibc 2.35 + AppImage + CI": {
+      "status": "NOT_VERIFIED",
+      "exitCode": null,
+      "summary": "См. specs/011-linux-port/verification.md. Не принимать результаты WSLg за живой прогон."
+    },
+    "macOS CI": {
+      "status": "NOT_VERIFIED",
+      "exitCode": null,
+      "summary": "См. specs/011-linux-port/verification.md. Не принимать результаты WSLg за живой прогон."
+    },
+    "SC-01": {
+      "status": "NOT_VERIFIED",
+      "exitCode": null,
+      "summary": "См. specs/011-linux-port/verification.md. Не принимать результаты WSLg за живой прогон."
+    },
+    "SC-02": {
+      "status": "NOT_VERIFIED",
+      "exitCode": null,
+      "summary": "См. specs/011-linux-port/verification.md. Не принимать результаты WSLg за живой прогон."
+    },
+    "SC-03": {
+      "status": "NOT_VERIFIED",
+      "exitCode": null,
+      "summary": "См. specs/011-linux-port/verification.md. Не принимать результаты WSLg за живой прогон."
+    },
+    "SC-04": {
+      "status": "NOT_VERIFIED",
+      "exitCode": null,
+      "summary": "См. specs/011-linux-port/verification.md. Не принимать результаты WSLg за живой прогон."
+    },
+    "SC-05": {
+      "status": "NOT_VERIFIED",
+      "exitCode": null,
+      "summary": "См. specs/011-linux-port/verification.md. Не принимать результаты WSLg за живой прогон."
+    },
+    "SC-06": {
+      "status": "NOT_VERIFIED",
+      "exitCode": null,
+      "summary": "См. specs/011-linux-port/verification.md. Не принимать результаты WSLg за живой прогон."
+    }
   },
-  "tasksCompleted": 10,
-  "tasksTotal": 10
+  "tasksCompleted": 34,
+  "tasksTotal": 36
 }

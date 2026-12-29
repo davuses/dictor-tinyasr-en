@@ -41,7 +41,14 @@ where
         std::process::id(),
         paths::unix_time_ms()
     ));
-    fs::create_dir_all(&staging_dir)
+    #[cfg(target_os = "linux")]
+    let created = {
+        use std::os::unix::fs::DirBuilderExt;
+        fs::DirBuilder::new().mode(0o700).create(&staging_dir)
+    };
+    #[cfg(not(target_os = "linux"))]
+    let created = fs::create_dir(&staging_dir);
+    created
         .map_err(|e| format!("Не удалось создать временный каталог обновления: {e}"))?;
 
     let result = stage_inner(target, &staging_dir, cancel, &mut on_progress);
@@ -121,7 +128,31 @@ where
         (app_dir, current_bundle)
     };
 
-    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    #[cfg(target_os = "linux")]
+    let (staged_app_path, target_path) = {
+        match crate::update::current_linux_install_kind() {
+            crate::update::InstallKind::Portable => {
+                let bin_path = staging_dir.join("dictor");
+                linux_imp::extract_dictor_from_tar_gz(&artifact_path, &bin_path)?;
+                let target_exe = std::env::current_exe()
+                    .map_err(|e| format!("Не удалось определить путь к текущему бинарнику: {e}"))?;
+                (bin_path, target_exe)
+            }
+            crate::update::InstallKind::AppImage => {
+                linux_imp::set_executable(&artifact_path)?;
+                let target_appimage = std::env::current_exe().ok()
+                    .and_then(|exe| crate::update::linux_install_path(&exe))
+                    .ok_or("Не удалось подтвердить путь AppImage")?;
+                (artifact_path.clone(), target_appimage)
+            }
+            crate::update::InstallKind::Deb => (
+                artifact_path.clone(),
+                PathBuf::from("/usr/bin/dictor"),
+            ),
+        }
+    };
+
+    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
     let (staged_app_path, target_path) = (
         artifact_path.clone(),
         std::env::current_exe().unwrap_or_else(|_| PathBuf::from("dictor")),
@@ -199,18 +230,44 @@ pub fn swap_file_with_backup(target: &Path, staged: &Path, bak: &Path) -> Result
         std::process::id(),
         paths::unix_time_ms()
     ));
-    let _ = remove_path_any(&tmp_new);
-    let _ = remove_path_any(bak);
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = remove_path_any(&tmp_new);
+        let _ = remove_path_any(bak);
+    }
+    #[cfg(target_os = "linux")]
+    if fs::symlink_metadata(bak).is_ok() || fs::symlink_metadata(&tmp_new).is_ok() {
+        return Err("Резервная копия или временный файл уже существует".into());
+    }
 
     if staged.is_dir() {
         copy_dir_recursive(staged, &tmp_new)?;
     } else {
+        #[cfg(target_os = "linux")]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            let mut dst = fs::OpenOptions::new().write(true).create_new(true).mode(0o700)
+                .open(&tmp_new).map_err(|e| e.to_string())?;
+            if let Err(err) = fs::File::open(staged).and_then(|mut src| io::copy(&mut src, &mut dst))
+                .and_then(|_| dst.sync_all()) {
+                let _ = fs::remove_file(&tmp_new);
+                return Err(err.to_string());
+            }
+        }
+        #[cfg(not(target_os = "linux"))]
         fs::copy(staged, &tmp_new)
             .map_err(|e| format!("Не удалось скопировать новую версию в целевую папку: {e}"))?;
     }
 
     if target.exists()
-        && let Err(err) = retry_io(25, Duration::from_millis(200), || fs::rename(target, bak))
+        && let Err(err) = retry_io(25, Duration::from_millis(200), || {
+            #[cfg(target_os = "linux")]
+            if target.is_file() {
+                // Keep the old executable live until the atomic rename.
+                return fs::hard_link(target, bak);
+            }
+            fs::rename(target, bak)
+        })
     {
         let _ = remove_path_any(&tmp_new);
         return Err(format!("Не удалось создать резервную копию {target:?}: {err}"));
@@ -231,6 +288,10 @@ pub fn swap_file_with_backup(target: &Path, staged: &Path, bak: &Path) -> Result
 pub fn restore_backup(target: &Path, bak: &Path) -> Result<(), String> {
     if !bak.exists() {
         return Ok(());
+    }
+    #[cfg(target_os = "linux")]
+    if bak.is_file() && target.is_file() {
+        return fs::rename(bak, target).map_err(|e| e.to_string());
     }
     if target.exists() {
         let _ = retry_io(15, Duration::from_millis(150), || remove_path_any(target));
@@ -392,7 +453,11 @@ pub fn prepare_and_launch_apply(
     {
         macos_imp::prepare_and_launch_apply(staged, autostart_enabled)
     }
-    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    #[cfg(target_os = "linux")]
+    {
+        linux_imp::prepare_and_launch_apply(staged, autostart_enabled)
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
     {
         let _ = (staged, autostart_enabled);
         Err("Самообновление не поддерживается на этой платформе".into())
@@ -421,7 +486,11 @@ pub fn run_apply_update_mode(args: &ApplyArgs) -> i32 {
         {
             macos_imp::apply_in_trampoline(args)
         }
-        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+        #[cfg(target_os = "linux")]
+        {
+            linux_imp::apply_in_trampoline(args)
+        }
+        #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
         {
             Err("Платформа не поддерживается".to_string())
         }
@@ -440,6 +509,7 @@ pub fn run_apply_update_mode(args: &ApplyArgs) -> i32 {
 }
 
 /// Точка входа служебного режима `--cleanup-update`.
+#[cfg(not(target_os = "linux"))]
 pub fn run_cleanup_update_mode(args: &CleanupArgs) {
     wait_for_pid_exit(args.helper_pid, Duration::from_secs(6));
     cleanup_artifacts(&args.bak_path, &args.staging_dir);
@@ -473,7 +543,7 @@ fn wait_for_pid_exit(pid: u32, timeout: Duration) {
             }
         }
     }
-    #[cfg(target_os = "macos")]
+    #[cfg(unix)]
     {
         let deadline = Instant::now() + timeout;
         while Instant::now() < deadline {
@@ -485,7 +555,7 @@ fn wait_for_pid_exit(pid: u32, timeout: Duration) {
             thread::sleep(Duration::from_millis(80));
         }
     }
-    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    #[cfg(not(any(target_os = "windows", unix)))]
     {
         let _ = timeout;
     }
@@ -898,6 +968,258 @@ mod macos_imp {
             }
             Ok(())
         })
+    }
+}
+
+#[cfg(target_os = "linux")]
+static UPDATE_READY: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+// Only the helper that performed the swap may delete its backup. In particular,
+// --cleanup-update is not authority to recursively remove command-line paths.
+#[cfg(target_os = "linux")]
+pub fn run_cleanup_update_mode(args: &CleanupArgs) {
+    if linux_imp::private_stage(&args.staging_dir)
+        && args.staging_dir.join(format!("pending-{}", args.helper_pid)).is_file() {
+        let _ = UPDATE_READY.set(args.staging_dir.join(format!("ready-{}", args.helper_pid)));
+    } else {
+        eprintln!("Недействительный каталог обновления");
+        std::process::exit(2);
+    }
+}
+
+#[cfg(target_os = "linux")]
+pub fn signal_linux_ready() {
+    if let Some(path) = UPDATE_READY.get() {
+        if fs::File::create_new(path).is_err() {
+            std::process::exit(1);
+        }
+        if crate::storage::config::UserConfig::load_default_location().autostart {
+            let _ = crate::storage::autostart::sync_autostart(true);
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+pub mod linux_imp {
+    use std::fs::{self, File};
+    use std::io;
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::{Component, Path};
+    use std::process::Command;
+    use std::thread;
+    use std::time::{Duration, Instant};
+
+    use flate2::read::GzDecoder;
+    use tar::Archive;
+
+    use super::{
+        ApplyLaunchOutcome, apply_and_verify_with_launcher, copy_to_downloads, is_dir_writable,
+    };
+    use crate::update::transport::open_url_in_browser;
+    use crate::update::{ApplyArgs, InstallKind, StagedUpdate, current_linux_install_kind};
+
+    pub(super) fn private_stage(dir: &Path) -> bool {
+        use std::os::unix::fs::MetadataExt;
+        dir.parent() == Some(std::env::temp_dir().as_path())
+            && dir.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("dictor-update-"))
+            && fs::symlink_metadata(dir).is_ok_and(|m| m.is_dir()
+                && m.uid() == unsafe { libc::geteuid() } && m.mode() & 0o777 == 0o700)
+    }
+
+    pub fn set_executable(path: &Path) -> Result<(), String> {
+        let mut perms = fs::metadata(path)
+            .map_err(|e| format!("Не удалось прочитать права файла: {e}"))?
+            .permissions();
+        perms.set_mode(0o755);
+        fs::set_permissions(path, perms)
+            .map_err(|e| format!("Не удалось установить флаг исполнимости: {e}"))
+    }
+
+    /// Безопасно извлекает ровно один обычный файл `dictor` из `.tar.gz`,
+    /// отклоняя ссылки, устройства, абсолютные пути и выход через `..`.
+    pub fn extract_dictor_from_tar_gz(archive_path: &Path, dest_bin: &Path) -> Result<(), String> {
+        let file = File::open(archive_path)
+            .map_err(|e| format!("Не удалось открыть архив обновления: {e}"))?;
+        let gz = GzDecoder::new(file);
+        let mut archive = Archive::new(gz);
+        let mut extracted = false;
+
+        let entries = archive
+            .entries()
+            .map_err(|e| format!("Не удалось прочитать содержимое tar.gz: {e}"))?;
+        for entry in entries {
+            let mut entry =
+                entry.map_err(|e| format!("Повреждённая запись в tar.gz: {e}"))?;
+            let path = entry
+                .path()
+                .map_err(|e| format!("Некорректный путь в tar.gz: {e}"))?
+                .into_owned();
+            if path.is_absolute()
+                || path.components().any(|c| matches!(c, Component::ParentDir))
+            {
+                return Err("Архив содержит небезопасный путь".into());
+            }
+            let entry_type = entry.header().entry_type();
+            if entry_type.is_symlink() || entry_type.is_hard_link() {
+                return Err("Архив содержит запрещённую ссылку".into());
+            }
+            let is_dictor_file = entry_type.is_file()
+                && (path == Path::new("Dictor-linux-x86_64/dictor") || path == Path::new("dictor"));
+            if !is_dictor_file {
+                continue;
+            }
+            if extracted {
+                return Err("Архив содержит несколько бинарников dictor".into());
+            }
+            let mut out = File::create_new(dest_bin)
+                .map_err(|e| format!("Не удалось извлечь dictor: {e}"))?;
+            io::copy(&mut entry, &mut out)
+                .map_err(|e| format!("Ошибка распаковки бинарника dictor: {e}"))?;
+            out.sync_all()
+                .map_err(|e| format!("Ошибка синхронизации извлечённого бинарника: {e}"))?;
+            drop(out);
+            set_executable(dest_bin)?;
+            extracted = true;
+        }
+        if !extracted {
+            return Err("В архиве не найден исполняемый файл dictor".into());
+        }
+        Ok(())
+    }
+
+    pub fn prepare_and_launch_apply(
+        staged: &StagedUpdate,
+        autostart_enabled: bool,
+    ) -> Result<ApplyLaunchOutcome, String> {
+        let kind = current_linux_install_kind();
+        if kind == InstallKind::Deb {
+            let url = format!(
+                "{}/releases/download/{}/{}",
+                crate::update::REPO_URL,
+                staged.tag,
+                crate::update::asset_name_for_linux_install(staged.version, InstallKind::Deb)
+            );
+            let _ = open_url_in_browser(&url);
+            let saved = copy_to_downloads(
+                &staged.artifact_path,
+                &crate::update::asset_name_for_linux_install(staged.version, InstallKind::Deb),
+            )?;
+            let _ = fs::remove_dir_all(&staged.staging_dir);
+            return Ok(ApplyLaunchOutcome::SavedToDownloads(saved));
+        }
+
+        let target_dir = staged
+            .target_path
+            .parent()
+            .ok_or("Не удалось определить каталог установки приложения")?;
+        if !is_dir_writable(target_dir) {
+            let name = format!(
+                "{}-{}",
+                staged.tag,
+                staged
+                    .artifact_path
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("dictor-linux-x86_64")
+            );
+            let saved = copy_to_downloads(&staged.artifact_path, &name)?;
+            let _ = fs::remove_dir_all(&staged.staging_dir);
+            return Ok(ApplyLaunchOutcome::SavedToDownloads(saved));
+        }
+
+        set_executable(&staged.staged_app_path)?;
+        let mut cmd = Command::new(&staged.staged_app_path);
+        if kind == InstallKind::AppImage && !Path::new("/dev/fuse").exists() {
+            cmd.env("APPIMAGE_EXTRACT_AND_RUN", "1");
+        }
+        cmd.arg("--apply-update")
+            .arg("--pid")
+            .arg(std::process::id().to_string())
+            .arg("--target")
+            .arg(&staged.target_path)
+            .arg("--staged")
+            .arg(&staged.staged_app_path)
+            .arg("--staging")
+            .arg(&staged.staging_dir)
+            .arg("--version")
+            .arg(&staged.tag);
+        if autostart_enabled {
+            cmd.arg("--autostart");
+        }
+        cmd.spawn()
+            .map_err(|e| format!("Не удалось запустить помощник обновления: {e}"))?;
+        Ok(ApplyLaunchOutcome::TrampolineStarted)
+    }
+
+    pub fn apply_in_trampoline(args: &ApplyArgs) -> Result<(), String> {
+        let running = std::env::current_exe().ok()
+            .and_then(|exe| crate::update::linux_install_path(&exe));
+        if !private_stage(&args.staging_dir) || args.staged.parent() != Some(&args.staging_dir)
+            || running.as_ref() != Some(&args.staged) || args.target == args.staged
+            || !fs::symlink_metadata(&args.target).is_ok_and(|m| m.is_file()) {
+            return Err("Недопустимые пути обновления".into());
+        }
+        let pid = std::process::id();
+        let pending = args.staging_dir.join(format!("pending-{pid}"));
+        let ready = args.staging_dir.join(format!("ready-{pid}"));
+        if fs::symlink_metadata(&ready).is_ok() { return Err("Недействительный маркер обновления".into()); }
+        File::create_new(&pending).map_err(|e| e.to_string())?;
+        let target_dir = args
+            .target
+            .parent()
+            .ok_or("Отсутствует родительский каталог целевого файла")?;
+        let file_name = args
+            .target
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("dictor");
+        let bak_path = target_dir.join(format!("{file_name}.bak"));
+
+        apply_and_verify_with_launcher(&args.target, &args.staged, &bak_path, |new_bin| {
+            set_executable(new_bin)?;
+            let mut cmd = Command::new(new_bin);
+            if current_linux_install_kind() == InstallKind::AppImage
+                && !Path::new("/dev/fuse").exists()
+            {
+                cmd.env("APPIMAGE_EXTRACT_AND_RUN", "1");
+            }
+            let mut child = cmd
+                .arg("--cleanup-update")
+                .arg("--helper-pid")
+                .arg(std::process::id().to_string())
+                .arg("--bak")
+                .arg(&bak_path)
+                .arg("--staging")
+                .arg(&args.staging_dir)
+                .args(
+                    args.version_tag
+                        .as_deref()
+                        .map(|tag| vec!["--updated-version", tag])
+                        .unwrap_or_default(),
+                )
+                .spawn()
+                .map_err(|e| format!("Не удалось запустить обновлённый файл: {e}"))?;
+
+            let deadline = Instant::now() + Duration::from_secs(45);
+            while Instant::now() < deadline {
+                if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
+                    return Err(format!("Приложение завершилось до готовности GTK: {status}"));
+                }
+                if ready.is_file() {
+                    return Ok(());
+                }
+                thread::sleep(Duration::from_millis(50));
+            }
+            let _ = child.kill();
+            let _ = child.wait();
+            Err("Истекло время ожидания запуска обновлённой версии".into())
+        })?;
+        let _ = fs::remove_file(bak_path);
+        for path in [ready, pending, args.staged.clone(), args.staging_dir.join("Dictor-linux-x86_64.tar.gz")] {
+            let _ = fs::remove_file(path);
+        }
+        let _ = fs::remove_dir(&args.staging_dir);
+        Ok(())
     }
 }
 
