@@ -17,6 +17,8 @@
   <a href="https://github.com/sefga/dictor-tinyasr/releases/latest/download/Dictor-macos-arm64.dmg"><img src="assets/badges/download-macos.svg" alt="Скачать для Mac — Dictor-macos-arm64.dmg (Apple Silicon)" height="68" /></a>
   <br />
   <a href="https://github.com/sefga/dictor-tinyasr/releases/tag/android-v0.1.0-rc.3"><img src="https://img.shields.io/badge/Android-Тестовый_APK-3DDC84?style=for-the-badge&amp;logo=android&amp;logoColor=white" alt="Скачать тестовую версию для Android" height="40" /></a>
+  &nbsp;&nbsp;
+  <a href="https://github.com/sefga/dictor-tinyasr/releases/tag/linux-v0.4.0-rc.1"><img src="https://img.shields.io/badge/Linux-Тестовая_сборка-FCC624?style=for-the-badge&amp;logo=linux&amp;logoColor=111827" alt="Скачать тестовую сборку для Linux x86_64" height="40" /></a>
   <br />
   <sub>
     Актуальный релиз: <a href="https://github.com/sefga/dictor-tinyasr/releases/latest"><img src="https://img.shields.io/github/v/release/sefga/dictor-tinyasr?display_name=tag&amp;label=latest&amp;color=2563EB" alt="Последний релиз" valign="middle" /></a> ·
@@ -27,6 +29,8 @@
 </p>
 
 Android-версия предоставляется для тестирования. Выберите APK по архитектуре телефона в предварительном релизе. Прямая запись с плавающей кнопки и другие возможности требуют проверки на устройстве. Инструкция по установке и сохранению данных доступна в [android/README.md](android/README.md).
+
+Тестовая сборка для **Linux x86_64** ([`linux-v0.4.0-rc.1`](https://github.com/sefga/dictor-tinyasr/releases/tag/linux-v0.4.0-rc.1)) включает `.deb` и `.tar.gz` (требуется `glibc 2.39+` — Ubuntu 24.04+ / свежие Fedora и Arch; на Wayland вставка выполняется через буфер + ручной `Ctrl+V`). Сборка не проходила живую проверку на реальном Linux-ПК — об ошибках сообщайте в Issues.
 
 ---
 
@@ -46,7 +50,7 @@ Android-версия предоставляется для тестирован�
 
 - **Windows 10/11 x64 (в 1 клик):** [`dictor.exe` (GitHub Releases)](https://github.com/sefga/dictor-tinyasr/releases/latest/download/dictor.exe) · зеркало в репозитории: [`dist/dictor.exe`](dist/dictor.exe)
 - **macOS Apple Silicon (в 1 клик):** [`Dictor-macos-arm64.dmg`](https://github.com/sefga/dictor-tinyasr/releases/latest/download/Dictor-macos-arm64.dmg) или [`Dictor-macos-arm64.zip`](https://github.com/sefga/dictor-tinyasr/releases/latest/download/Dictor-macos-arm64.zip) *(`Dictor.app`; также собирается одной командой из исходников — см. [Локальная сборка из исходников](#локальная-сборка-из-исходников))*
-- **Linux x86_64 (`glibc 2.35+`, X11 и Wayland):** `Dictor-linux-x86_64.AppImage`, `dictor_0.4.0_amd64.deb` (Ubuntu 22.04+, Debian 12+) или переносимый `Dictor-linux-x86_64.tar.gz` — собираются из исходников скриптом `bash scripts/build-linux.sh` и публикуются в релизе начиная с `v0.4.0`.
+- **Linux x86_64 (тестовая сборка):** [`linux-v0.4.0-rc.1`](https://github.com/sefga/dictor-tinyasr/releases/tag/linux-v0.4.0-rc.1) (`dictor_0.4.0_amd64.deb` и `Dictor-linux-x86_64.tar.gz`, `glibc 2.39+`); сборка под `glibc 2.35+` и `AppImage` — из исходников скриптом `bash scripts/build-linux.sh` (см. [Локальная сборка из исходников](#локальная-сборка-из-исходников)).
 - **Все файлы последнего релиза и контрольные суммы:** [GitHub Releases (`latest`)](https://github.com/sefga/dictor-tinyasr/releases/latest) · [`SHA256SUMS.txt`](https://github.com/sefga/dictor-tinyasr/releases/latest/download/SHA256SUMS.txt) *(включает `LICENSE`, `NOTICE`, `THIRD_PARTY_LICENSES.md` и исходный код)*
 
 **Запуск после скачивания:**
