@@ -15,6 +15,10 @@
   - Упаковка `packaging/linux/`, `scripts/build-linux.sh` (`Dictor-linux-x86_64.tar.gz`, `dictor_0.4.0_amd64.deb`, `Dictor-linux-x86_64.AppImage`, правило `70-dictor.rules` с `TAG+="uaccess"`, помощник `setup-input.sh`), Linux-джобы в `.github/workflows/ci.yml` и `release.yml`, тесты `tests/linux_port.rs` и `tests/update_smoke.rs`.
   - Утверждена поправка конституции `1.3.0 → 1.4.0` с добавлением платформы Linux.
 
+### Исправлено
+- **Падение на macOS 13 / 14 / 15.0–15.3 при вставке после диктовки ([Issue #3](https://github.com/sefga/dictor-tinyasr/issues/3), `src/clipboard/paste.rs`):** добавлена runtime-проверка `respondsToSelector(sel!(accessBehavior))` перед вызовом `NSPasteboard.accessBehavior` (появился только в macOS 15.4). Спасибо **@antonstu** за отчёт о падении и анализ первопричины.
+- **Проверка наличия артефакта текущей ОС при поиске обновлений ([Issue #3](https://github.com/sefga/dictor-tinyasr/issues/3), `src/update/mod.rs`):** добавлен `filter_release_with_platform_asset(...)` и unit-тест — теперь обновление на Windows/macOS/Linux предлагается только если `SHA256SUMS.txt` целевого релиза содержит бинарник для текущей платформы.
+
 ## [0.3.2] - 2026-12-21
 
 ### Исправлено

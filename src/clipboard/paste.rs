@@ -579,6 +579,7 @@ mod imp {
 
     use objc2::rc::Retained;
     use objc2::runtime::ProtocolObject;
+    use objc2::sel;
     use objc2_app_kit::{
         NSPasteboard, NSPasteboardAccessBehavior, NSPasteboardItem, NSPasteboardTypeString,
         NSPasteboardWriting, NSWorkspace,
@@ -587,7 +588,7 @@ mod imp {
         CGEvent, CGEventField, CGEventFlags, CGEventSource, CGEventSourceStateID,
         CGEventTapLocation,
     };
-    use objc2_foundation::{NSArray, NSData, NSString};
+    use objc2_foundation::{NSArray, NSData, NSObjectProtocol, NSString};
 
     use super::PasteOutcome;
     use crate::hotkey::macos_tap::{DICTOR_INJECTED_TAG, is_accessibility_trusted};
@@ -732,6 +733,13 @@ mod imp {
         Ok(())
     }
 
+    fn is_pasteboard_access_denied(pb: &NSPasteboard) -> bool {
+        // -[NSPasteboard accessBehavior] появился в macOS 15.4;
+        // на macOS 13/14 и 15.0–15.3 безусловный вызов бросает NSInvalidArgumentException (Issue #3).
+        pb.respondsToSelector(sel!(accessBehavior))
+            && pb.accessBehavior() == NSPasteboardAccessBehavior::AlwaysDeny
+    }
+
     fn paste(text: &str, target_pid: WindowTarget) -> Result<(), String> {
         if target_pid <= 0 {
             return Err("Нет активного окна. Фраза доступна в меню.".into());
@@ -745,7 +753,7 @@ mod imp {
         }
 
         let pb = NSPasteboard::generalPasteboard();
-        if pb.accessBehavior() == NSPasteboardAccessBehavior::AlwaysDeny {
+        if is_pasteboard_access_denied(&pb) {
             return Err("Доступ к буферу обмена запрещён. Фраза доступна в меню.".into());
         }
         let previous = snapshot_pasteboard(&pb);

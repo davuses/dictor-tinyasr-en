@@ -571,6 +571,33 @@ pub enum UpdateUiEvent {
     DownloadReady(Result<StagedUpdate, String>),
 }
 
+/// Возвращает `ReleaseTarget` только если `SHA256SUMS.txt` релиза содержит артефакт текущей платформы.
+pub fn filter_release_with_platform_asset(
+    local: SemVer,
+    tag: String,
+    ver: SemVer,
+    fetch_sums: impl FnOnce(&str) -> Result<String, String>,
+) -> Result<Option<ReleaseTarget>, String> {
+    if ver <= local {
+        return Ok(None);
+    }
+    let target = build_release_target(tag, ver);
+    let sums = fetch_sums(&target.checksums_url)?;
+    if parse_sha256sums(&sums, &target.asset_name).is_some() {
+        Ok(Some(target))
+    } else {
+        log_event(
+            LogLevel::Info,
+            "update",
+            format_args!(
+                "Release {} has no asset for current platform ({}), skipping",
+                target.tag, target.asset_name
+            ),
+        );
+        Ok(None)
+    }
+}
+
 /// Управляет выделенным фоновым потоком `tinyasr-updater`.
 pub struct UpdateHandle {
     tx: Sender<UpdateCommand>,
@@ -592,13 +619,13 @@ impl UpdateHandle {
                         UpdateCommand::CheckLatest { manual } => {
                             let latest_url = format!("{REPO_URL}/releases/latest");
                             let res =
-                                transport::resolve_latest_tag(&latest_url).map(|(tag, ver)| {
-                                    let local = current_version();
-                                    if ver > local {
-                                        Some(build_release_target(tag, ver))
-                                    } else {
-                                        None
-                                    }
+                                transport::resolve_latest_tag(&latest_url).and_then(|(tag, ver)| {
+                                    filter_release_with_platform_asset(
+                                        current_version(),
+                                        tag,
+                                        ver,
+                                        |sums_url| transport::download_text(sums_url, &cancel_worker),
+                                    )
                                 });
                             match &res {
                                 Ok(Some(target)) => log_event(
@@ -762,6 +789,53 @@ deadbeef  bad.exe
         );
         assert!(parse_sha256sums(sample, "bad.exe").is_none());
         assert!(parse_sha256sums(sample, "missing.exe").is_none());
+    }
+
+    #[test]
+    fn skips_newer_release_when_platform_asset_is_missing() {
+        let local = SemVer {
+            major: 0,
+            minor: 3,
+            patch: 0,
+        };
+        let remote = SemVer {
+            major: 0,
+            minor: 3,
+            patch: 2,
+        };
+        let other_only =
+            "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef  other-os-artifact.bin\n";
+        let skipped = filter_release_with_platform_asset(
+            local,
+            "v0.3.2".into(),
+            remote,
+            |_| Ok(other_only.to_string()),
+        )
+        .expect("missing platform asset should return Ok(None)");
+        assert!(skipped.is_none());
+
+        let expected = build_release_target("v0.3.2".into(), remote);
+        let with_asset = format!(
+            "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef  {}\n",
+            expected.asset_name
+        );
+        let found = filter_release_with_platform_asset(
+            local,
+            "v0.3.2".into(),
+            remote,
+            |_| Ok(with_asset.clone()),
+        )
+        .expect("matching platform asset should succeed");
+        assert_eq!(found, Some(expected));
+
+        let mut called = false;
+        let same_ver = filter_release_with_platform_asset(local, "v0.3.0".into(), local, |_| {
+            called = true;
+            Ok(String::new())
+        })
+        .expect("equal version should skip fetch");
+        assert!(same_ver.is_none());
+        assert!(!called);
     }
 
     #[test]

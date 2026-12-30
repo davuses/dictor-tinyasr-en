@@ -194,6 +194,13 @@ bash scripts/build-linux.sh           # соберёт .tar.gz, .deb и .AppImag
 
 ---
 
+## Участники (Contributors)
+
+- **[@dumatel42](https://github.com/dumatel42)** — нативный порт Dictor для macOS Apple Silicon (PR #1).
+- **[@antonstu](https://github.com/antonstu)** — диагностика и анализ первопричины критического падения `NSPasteboard.accessBehavior` на macOS 14.7.1 и ошибки проверки артефактов обновления ([Issue #3](https://github.com/sefga/dictor-tinyasr/issues/3)).
+
+---
+
 ## Лицензирование и сторонние компоненты
 
 Проект **Диктор (`tinyasr-desktop`)** распространяется на условиях **[GNU General Public License v3.0 or later (`GPL-3.0-or-later`)](LICENSE)**, поскольку использует и включает исходный код и веса моделей **[tinyasr](https://github.com/dkaraush/tinyasr)** (`GPL-3.0-or-later`).
