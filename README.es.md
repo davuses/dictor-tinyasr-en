@@ -1,8 +1,8 @@
 <div align="center">
 
 <p>
-  <a href="README.md">English</a> ·
-  <a href="README.ru.md">Русский</a> ·
+  <a href="README.md">Русский</a> ·
+  <a href="README.en.md">English</a> ·
   <a href="README.uk.md">Українська</a> ·
   <strong>Español</strong> ·
   <a href="README.zh-CN.md">中文</a>
@@ -108,7 +108,7 @@ Alternativas abiertas de dictado local y motores STT:
 
 ## Arquitectura y compilación
 
-**Rust** (Win32/Direct2D · AppKit · GTK4) + [`tinyasr`](https://github.com/dkaraush/tinyasr) (`Zipformer2`, `en-ru-uk`, 63M, `int4`) + **Silero VAD** + `cpal` + **Symphonia**. Guía completa de compilación, firma macOS y permisos Wayland: [README.md](README.md#build-from-source).
+**Rust** (Win32/Direct2D · AppKit · GTK4) + [`tinyasr`](https://github.com/dkaraush/tinyasr) (`Zipformer2`, `en-ru-uk`, 63M, `int4`) + **Silero VAD** + `cpal` + **Symphonia**. Guía completa de compilación, firma macOS y permisos Wayland: [README.en.md](README.en.md#build-from-source).
 
 ## Agradecimientos y licencia
 

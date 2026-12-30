@@ -1,8 +1,8 @@
 <div align="center">
 
 <p>
-  <a href="README.md">English</a> ·
-  <a href="README.ru.md">Русский</a> ·
+  <a href="README.md">Русский</a> ·
+  <a href="README.en.md">English</a> ·
   <a href="README.uk.md">Українська</a> ·
   <a href="README.es.md">Español</a> ·
   <strong>中文</strong>
@@ -108,7 +108,7 @@
 
 ## 技术栈与构建
 
-**Rust**（Win32/Direct2D · AppKit · GTK4）+ [`tinyasr`](https://github.com/dkaraush/tinyasr)（`Zipformer2`, `en-ru-uk`, 63M, `int4`）+ **Silero VAD** + `cpal` + **Symphonia**。完整构建步骤、macOS 签名与 Wayland 权限说明见 [README.md](README.md#build-from-source)。
+**Rust**（Win32/Direct2D · AppKit · GTK4）+ [`tinyasr`](https://github.com/dkaraush/tinyasr)（`Zipformer2`, `en-ru-uk`, 63M, `int4`）+ **Silero VAD** + `cpal` + **Symphonia**。完整构建步骤、macOS 签名与 Wayland 权限说明见 [README.en.md](README.en.md#build-from-source)。
 
 ## 致谢与许可证
 
