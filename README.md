@@ -1,17 +1,27 @@
-# Диктор (Dictor) — локальная офлайн-диктовка и расшифровка аудио на Rust (`tinyasr`)
+<div align="center">
 
-[![Rust](https://img.shields.io/badge/Made%20with-Rust-orange.svg)](#)
-[![Engine: tinyasr](https://img.shields.io/badge/Model-tinyasr%20(Zipformer2%20en--ru--uk)-blue.svg)](#нейросеть-и-стек)
-[![VAD: Silero VAD](https://img.shields.io/badge/VAD-Silero%20VAD-green.svg)](#нейросеть-и-стек)
-[![Platform: Windows x64 | macOS | Linux x64](https://img.shields.io/badge/Platform-Windows%20x64%20%7C%20macOS%20Apple%20Silicon%20%7C%20Linux%20x64-0078D6.svg)](#скачать-и-запустить)
-[![Latest Release](https://img.shields.io/github/v/release/sefga/dictor-tinyasr?label=Release&color=2563EB)](https://github.com/sefga/dictor-tinyasr/releases/latest)
-[![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-brightgreen.svg)](LICENSE)
+# Диктор (Dictor)
 
-**Диктор (Dictor)** — десктоп-приложение для **Windows 10/11 x64**, **macOS (Apple Silicon)** и **Linux x86_64 (glibc 2.35+, X11 и Wayland)** на чистом **Rust**, которое превращает речь с микрофона в текст в любом окне (ChatGPT, Obsidian, Codex, Telegram, редакторы, терминалы) по горячей клавише и расшифровывает аудиофайлы **полностью офлайн**, без Python, Electron, FFmpeg, локальных серверов и видеокарты (**0 ГБ VRAM**).
+**Локальная офлайн-диктовка и расшифровка аудио на чистом Rust (`tinyasr`)**
 
-Внутри одного бинарного файла (~37 МиБ: портативный [dictor.exe](dist/dictor.exe) на Windows или нативный бандл `Dictor.app` на macOS) уже встроены веса нейросети **[tinyasr](https://github.com/dkaraush/tinyasr) (`en-ru-uk`, Zipformer2)** со встроенной пунктуацией и заглавными буквами, а также **Silero VAD**.
+<p>
+  <a href="#нейросеть-и-стек"><img src="https://img.shields.io/badge/Made%20with-Rust-orange.svg" alt="Rust" /></a>
+  <a href="#нейросеть-и-стек"><img src="https://img.shields.io/badge/Model-tinyasr%20(Zipformer2%20en--ru--uk)-blue.svg" alt="Engine: tinyasr" /></a>
+  <a href="#нейросеть-и-стек"><img src="https://img.shields.io/badge/VAD-Silero%20VAD-green.svg" alt="VAD: Silero VAD" /></a>
+  <a href="#скачать-и-запустить"><img src="https://img.shields.io/badge/Platform-Windows%20x64%20%7C%20macOS%20Apple%20Silicon%20%7C%20Linux%20x64-0078D6.svg" alt="Platform: Windows x64 | macOS | Linux x64" /></a>
+  <a href="https://github.com/sefga/dictor-tinyasr/releases/latest"><img src="https://img.shields.io/github/v/release/sefga/dictor-tinyasr?label=Release&amp;color=2563EB" alt="Latest Release" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0--or--later-brightgreen.svg" alt="License: GPL-3.0-or-later" /></a>
+</p>
 
-<p align="center">
+<p>
+  Превращает речь с микрофона в текст в любом окне (ChatGPT, Obsidian, Codex, Telegram, редакторы, терминалы) по горячей клавише и расшифровывает аудиофайлы <strong>полностью офлайн</strong> — без Python, Electron, FFmpeg, локальных серверов и видеокарты (<strong>0 ГБ VRAM</strong>).
+</p>
+
+<p>
+  Внутри одного бинарного файла (~37 МиБ: портативный <a href="dist/dictor.exe"><code>dictor.exe</code></a> на Windows или нативный бандл <code>Dictor.app</code> на macOS) уже встроены веса нейросети <a href="https://github.com/dkaraush/tinyasr"><strong>tinyasr</strong></a> (<code>en-ru-uk</code>, Zipformer2) со встроенной пунктуацией и заглавными буквами, а также <strong>Silero VAD</strong>.
+</p>
+
+<p>
   <a href="https://github.com/sefga/dictor-tinyasr/releases/latest/download/dictor.exe"><img src="assets/badges/download-windows.svg" alt="Скачать для Windows — dictor.exe (x64)" height="68" /></a>
   &nbsp;&nbsp;
   <a href="https://github.com/sefga/dictor-tinyasr/releases/latest/download/Dictor-macos-arm64.dmg"><img src="assets/badges/download-macos.svg" alt="Скачать для Mac — Dictor-macos-arm64.dmg (Apple Silicon)" height="68" /></a>
@@ -28,21 +38,83 @@
   </sub>
 </p>
 
-Android-версия предоставляется для тестирования. Выберите APK по архитектуре телефона в предварительном релизе. Прямая запись с плавающей кнопки и другие возможности требуют проверки на устройстве. Инструкция по установке и сохранению данных доступна в [android/README.md](android/README.md).
+<p>
+  <a href="#как-выглядит-диктор">Интерфейс</a> ·
+  <a href="#возможности-и-защита-данных">Возможности</a> ·
+  <a href="#скачать-и-запустить">Скачать и запустить</a> ·
+  <a href="#нейросеть-и-стек">Стек</a> ·
+  <a href="#оптимизация-под-слабое-железо-weak--low-end-cpu">Слабые ПК</a> ·
+  <a href="#локальная-сборка-из-исходников">Сборка</a> ·
+  <a href="#english-summary-for-search--global-users">English</a> ·
+  <a href="#лицензирование-и-сторонние-компоненты">Лицензия</a>
+</p>
 
-Тестовая сборка для **Linux x86_64** ([`linux-v0.4.0-rc.1`](https://github.com/sefga/dictor-tinyasr/releases/tag/linux-v0.4.0-rc.1)) включает `.deb` и `.tar.gz` (требуется `glibc 2.39+` — Ubuntu 24.04+ / свежие Fedora и Arch; на Wayland вставка выполняется через буфер + ручной `Ctrl+V`). Сборка не проходила живую проверку на реальном Linux-ПК — об ошибках сообщайте в Issues.
+</div>
+
+> **Тестовые сборки:**
+> - **Android** — предоставляется для тестирования ([`android-v0.1.0-rc.3`](https://github.com/sefga/dictor-tinyasr/releases/tag/android-v0.1.0-rc.3)). Выберите APK по архитектуре телефона в предварительном релизе; прямая запись с плавающей кнопки и другие возможности требуют проверки на устройстве. Инструкция по установке и сохранению данных доступна в [android/README.md](android/README.md).
+> - **Linux x86_64** — предварительная сборка [`linux-v0.4.0-rc.1`](https://github.com/sefga/dictor-tinyasr/releases/tag/linux-v0.4.0-rc.1) включает `.deb` и `.tar.gz` (требуется `glibc 2.39+` — Ubuntu 24.04+ / свежие Fedora и Arch; на Wayland вставка выполняется через буфер + ручной `Ctrl+V`). Сборка не проходила живую проверку на реальном Linux-ПК — об ошибках сообщайте в Issues.
 
 ---
 
-## English Summary (for search & global users)
+## Как выглядит Диктор
 
-**Dictor** is a **Rust-based** (`100% native Rust + Win32/Direct2D/WASAPI` on Windows and `AppKit/CGEvent/CoreAudio` on macOS), single-binary offline speech-to-text & audio transcription app for **Windows 10/11 x64** and **macOS (Apple Silicon)**, powered by **[tinyasr](https://github.com/dkaraush/tinyasr)** (**Zipformer2 `en-ru-uk`**, 63M params, `int4`) and **Silero VAD**.
+> **Примечание:** снимки ниже сделаны на **Windows в версии `v0.3.2`**. На macOS (AppKit) и Linux (GTK4) используются нативные окна системы.
 
-- **One-click download**: [Windows x64 (`dictor.exe`)](https://github.com/sefga/dictor-tinyasr/releases/latest/download/dictor.exe) · [macOS Apple Silicon (`Dictor-macos-arm64.dmg`)](https://github.com/sefga/dictor-tinyasr/releases/latest/download/Dictor-macos-arm64.dmg) · [macOS ZIP](https://github.com/sefga/dictor-tinyasr/releases/latest/download/Dictor-macos-arm64.zip) · [All release assets](https://github.com/sefga/dictor-tinyasr/releases/latest) *(on macOS 15+, ad-hoc release builds require either **System Settings → Privacy & Security → Open Anyway** or `xattr -dr com.apple.quarantine /Applications/Dictor.app` on first launch — see `Как открыть на Mac.txt` inside the `.dmg`)*
-- **Zero dependencies**: single portable ~37 MiB `dictor.exe` on Windows (static CRT `+crt-static`, no `VCRUNTIME140.dll`) and self-contained `Dictor.app` on macOS (system frameworks only; no Python, no Electron, no GPU/CUDA required).
-- **Built for weak / low-end CPUs**: reserves at least 1 CPU core for OS/audio (`threads = (cores - 1).clamp(1, 4)`), automatically enables `low_cpu` mode on `<= 4` logical cores while preserving full `beam = 4` finalization, defaults to `Auto (RU + EN)` for lower decoder load, and uses high-priority audio capture (`MMCSS "Audio"` on Windows, lock-free packet pooling across platforms) to survive `Xrun` bursts without losing speech.
-- **Data-safe & offline**: incremental WAV checkpointing + crash recovery, 15-minute hands-free cap, multi-format clipboard snapshot/restore (preserves screenshots/files/HTML/RTF), and pure-Rust offline file transcription via `Symphonia` (`MP3`, `Opus`, `M4A`, `WAV`, `FLAC`, `AAC`, `OGG`, `AIFF`, `CAF`, `MP4`, `WebM`, `MKV`).
-- **License**: **GNU GPL v3.0 or later** (`GPL-3.0-or-later`).
+<table align="center">
+  <thead>
+    <tr>
+      <th align="center">Настройки и диктовка</th>
+      <th align="center">Распознавание аудиофайлов</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="center" valign="top">
+        <a href="assets/dictor-settings.png"><img src="assets/dictor-settings.png" width="300" alt="Окно настроек Диктора на Windows v0.3.2: горячая клавиша Ctrl + Win, режим Гибрид/Удержание/Переключение, язык Авто/RU/EN, выбор микрофона с проверкой сигнала, переключатели живого текста, звуковых сигналов, автозапуска и обновлений" /></a>
+        <br /><br />
+        <sub>
+          <b>Единое окно настроек:</b> горячая клавиша (<code>Ctrl + Win</code>), режим (<code>Гибрид</code> / <code>Удержание</code> / <code>Переключение</code>), язык (<code>Авто</code> / <code>RU</code> / <code>EN</code>), выбор микрофона с проверкой сигнала, живой текст, звуковой сигнал, автозапуск и обновления.
+        </sub>
+      </td>
+      <td align="center" valign="top">
+        <a href="assets/dictor-file.png"><img src="assets/dictor-file.png" width="458" alt="Окно распознавания аудиофайлов Диктора на Windows v0.3.2: зона перетаскивания файла WAV, MP3, M4A, OGG, FLAC, OPUS, WEBM, кнопка выбора файла, переключатель языка Авто/RU/EN, полоса прогресса, поле результата и кнопки Копировать и Сохранить TXT" /></a>
+        <br /><br />
+        <sub>
+          <b>Офлайн-расшифровка файлов:</b> перетащите файл или нажмите <code>Выбрать файл...</code>, задайте язык (<code>Авто</code> / <code>RU</code> / <code>EN</code>), следите за прогрессом и отменой. Результат можно скопировать или сохранить в UTF-8 <code>.txt</code>.
+        </sub>
+      </td>
+    </tr>
+    <tr>
+      <th colspan="2" align="center">Меню в системном трее</th>
+    </tr>
+    <tr>
+      <td colspan="2" align="center" valign="top">
+        <a href="assets/dictor-tray.png"><img src="assets/dictor-tray.png" width="358" alt="Контекстное меню Диктора в системном трее Windows v0.3.2: Настройки, Распознать аудиофайл, Последние фразы (копировать), Открыть папку записей, Распознать последнюю незавершённую запись, Пауза перехвата, Выход" /></a>
+        <br /><br />
+        <sub>
+          <b>Быстрые действия из трея:</b> <code>Настройки...</code> · <code>Распознать аудиофайл...</code> · <code>Последние фразы (копировать)</code> (до 10 последних фраз) · <code>Открыть папку записей</code> · <code>Распознать последнюю незавершённую запись</code> · <code>Пауза перехвата</code> · <code>Выход</code>.
+        </sub>
+      </td>
+    </tr>
+  </tbody>
+</table>
+
+Во время самой диктовки поверх активного окна появляется компактная плавающая мини-панель **без перехвата фокуса** — она показывает уровень микрофона и, если включён переключатель *«Живой текст на плавающей панели»*, распознаваемый текст в реальном времени.
+
+---
+
+## Возможности и защита данных
+
+| Возможность | Как работает |
+| :--- | :--- |
+| **Гибридная горячая клавиша** | По умолчанию `Ctrl + Win` на Windows, `Option + Command` (`⌥ + ⌘`) на macOS и `Ctrl + Super` на Linux. Поддерживаются режимы **Гибрид** (удержание — Push-to-Talk, короткое нажатие — «свободные руки» с авто-финализацией через 15 минут), **Удержание** и **Переключение**. **`Esc`** отменяет диктовку. На Windows подавляется случайное открытие меню «Пуск», на macOS перехват работает через `CGEventTap`, на Linux — через `XInput2`, опциональный `uaccess` (`evdev`/`uinput`) или CLI. |
+| **Языки и пунктуация** | Выбор `Авто (RU + EN)` (по умолчанию, ниже нагрузка на CPU), `RU` или `EN`. Модель `tinyasr` (`en-ru-uk`, Zipformer2) сама расставляет пунктуацию и заглавные буквы; `Silero VAD` отсекает тишину и определяет границы фраз. |
+| **Плавающая мини-панель** | Работает поверх активного приложения без перехвата фокуса (`WS_EX_NOACTIVATE` на Windows, `NSWindowStyleMaskNonactivatingPanel` на macOS, на Linux — `gtk4-layer-shell` или запасной режим). Отображает уровень микрофона и живой текст. |
+| **Безопасная вставка и история** | Вставка `Ctrl+V` / `Cmd+V` независимо от раскладки клавиатуры с предварительным сохранением и полным восстановлением переносимых форматов буфера обмена (текст, скриншоты/изображения, файлы, HTML/RTF) и маркером `org.nspasteboard.TransientType` на macOS *(на Wayland вставка выполняется вручную через `Ctrl+V`)*. В меню трея доступны последние **10 фраз**. |
+| **Расшифровка аудиофайлов** | Откройте *«Распознать аудио…»* в настройках или *«Распознать аудиофайл…»* в трее, перетащите файл в окно или выберите на диске. Поддерживаются **MP3, Opus, M4A (AAC-LC и ALAC), WAV, FLAC, AAC, Ogg Vorbis, AIFF, CAF**, а также совместимые аудиодорожки **MP4, WebM и MKV** *(AMR, WMA и проприетарные форматы диктофонов не поддерживаются)*. Расшифровка идёт в отдельном потоке `tinyasr-import` с пониженным приоритетом CPU поверх общей модели `Arc<Models>` и **не блокирует живую диктовку** (`tinyasr-dictation`). Исходный файл открывается только на чтение; результат можно скопировать или сохранить в UTF-8 `.txt`. |
+| **Аварийное восстановление и приватность** | Параллельная запись речи в 16 кГц WAV (`Recordings/` в каталоге данных приложения) с периодическими контрольными точками заголовка — при сбое или обрыве микрофона запись можно дораспознать через *«Распознать последнюю незавершённую запись»*. Незавершённый `draft.json` восстанавливается при старте. Компактный ротируемый лог `app.log` ведётся строго **без записи распознанного текста и аудио**. |
+| **Обновление в один клик** | Тихая read-only проверка стабильных релизов на GitHub раз в 24 часа (отключается в Настройках, без телеметрии), проверка наличия файла для текущей ОС, сверка `SHA256SUMS.txt`, ожидание окончания активной диктовки/импорта и атомарная замена `dictor.exe` или `Dictor.app` с сохранением имени файла, настроек и резервным `.bak`-откатом. |
 
 ---
 
@@ -51,10 +123,12 @@ Android-версия предоставляется для тестирован�
 - **Windows 10/11 x64 (в 1 клик):** [`dictor.exe` (GitHub Releases)](https://github.com/sefga/dictor-tinyasr/releases/latest/download/dictor.exe) · зеркало в репозитории: [`dist/dictor.exe`](dist/dictor.exe)
 - **macOS Apple Silicon (в 1 клик):** [`Dictor-macos-arm64.dmg`](https://github.com/sefga/dictor-tinyasr/releases/latest/download/Dictor-macos-arm64.dmg) или [`Dictor-macos-arm64.zip`](https://github.com/sefga/dictor-tinyasr/releases/latest/download/Dictor-macos-arm64.zip) *(`Dictor.app`; также собирается одной командой из исходников — см. [Локальная сборка из исходников](#локальная-сборка-из-исходников))*
 - **Linux x86_64 (тестовая сборка):** [`linux-v0.4.0-rc.1`](https://github.com/sefga/dictor-tinyasr/releases/tag/linux-v0.4.0-rc.1) (`dictor_0.4.0_amd64.deb` и `Dictor-linux-x86_64.tar.gz`, `glibc 2.39+`); сборка под `glibc 2.35+` и `AppImage` — из исходников скриптом `bash scripts/build-linux.sh` (см. [Локальная сборка из исходников](#локальная-сборка-из-исходников)).
+- **Android (тестовая сборка):** [`android-v0.1.0-rc.3`](https://github.com/sefga/dictor-tinyasr/releases/tag/android-v0.1.0-rc.3) — подробности в [android/README.md](android/README.md).
 - **Все файлы последнего релиза и контрольные суммы:** [GitHub Releases (`latest`)](https://github.com/sefga/dictor-tinyasr/releases/latest) · [`SHA256SUMS.txt`](https://github.com/sefga/dictor-tinyasr/releases/latest/download/SHA256SUMS.txt) *(включает `LICENSE`, `NOTICE`, `THIRD_PARTY_LICENSES.md` и исходный код)*
 
-**Запуск после скачивания:**
-- **Windows:** установка не требуется — скачайте `dictor.exe` и запустите (данные и настройки хранятся в `%APPDATA%\TinyASR Desktop`).
+### Быстрый старт
+
+- **Windows:** установка не требуется — скачайте `dictor.exe` и запустите (данные и настройки хранятся в `%APPDATA%\TinyASR Desktop`). Поставьте курсор в любое поле ввода, нажмите **`Ctrl + Win`**, говорите — текст вставится автоматически.
 - **macOS:** откройте `.dmg` и перетащите `Dictor.app` в папку **Программы** (`/Applications`). Релизный бандл распространяется бесплатно с `ad-hoc` подписью без платной нотаризации Apple, поэтому при скачивании через браузер Gatekeeper в первый раз блокирует запуск *(в macOS 15 Sequoia и новее прежний обход «ПКМ → Открыть» убран)*. Откройте приложение одним из двух способов (памятка также лежит прямо внутри `.dmg` в файле `Как открыть на Mac.txt`):
   1. **Через Системные настройки (без Терминала):** попробуйте открыть `Dictor.app` из «Программ» → нажмите **«Готово» / «ОК»** → перейдите в **Системные настройки → Конфиденциальность и безопасность** → пролистайте вниз и нажмите **«Всё равно открыть»**.
   2. **Через Терминал (1 команда):** откройте **Терминал** и снимите карантинную метку браузера:
@@ -71,11 +145,11 @@ Android-версия предоставляется для тестирован�
 
 | Компонент | Технология / Модель | Детали |
 | :--- | :--- | :--- |
-| **Язык и UI** | **Rust** + Win32 / Direct2D (Windows) · AppKit via `objc2` (macOS) | Чистый нативный код, без Electron, Node.js, Python и сторонних динамических библиотек |
+| **Язык и UI** | **Rust** + Win32 / Direct2D (Windows) · AppKit via `objc2` (macOS) · GTK4 (Linux) | Чистый нативный код, без Electron, Node.js, Python и сторонних runtime-зависимостей |
 | **ASR-движок** | **[`tinyasr`](https://github.com/dkaraush/tinyasr)** (`vendor/tinyasr/`, commit `074a3276`) | Чистый Rust, zero dependencies, SIMD-ускорение на CPU, streaming + 2-pass `beam = 4` |
 | **Акустическая модель** | **`en-ru-uk`** (`Zipformer2`, 63M параметров, `int4`) | ~31.9 MiB gzip; встроенная пунктуация и заглавные буквы; обучение на YODAS v3 (`CC BY 3.0`) |
 | **Детектор речи (VAD)** | **Silero VAD** (`silero_vad.onnx.gz`) | Автоматическое отсечение тишины и определение границ фраз |
-| **Аудиозахват** | **WASAPI** (`cpal`) + **MMCSS `"Audio"`** (Windows) · **CoreAudio** (`cpal`) (macOS) | Выделенный поток предобработки 16 кГц и неблокирующий коллбэк |
+| **Аудиозахват** | **WASAPI** (`cpal`) + **MMCSS `"Audio"`** (Windows) · **CoreAudio** (`cpal`) (macOS) · **ALSA** (`cpal`, Linux) | Выделенный поток предобработки 16 кГц и неблокирующий коллбэк |
 | **Декодеры файлов** | **Symphonia** + **`symphonia-opus`** | Чистый Rust без внешней установки FFmpeg |
 
 ---
@@ -89,34 +163,16 @@ Android-версия предоставляется для тестирован�
 
 ---
 
-## Возможности и защита данных
-
-- **Гибридная горячая клавиша (`Ctrl + Win` на Windows, `Option + Command` (`⌥ + ⌘`) на macOS по умолчанию):**
-  - **Удержание** — Push-to-Talk;
-  - **Короткое нажатие** — режим «свободные руки» (с авто-финализацией при достижении 15 минут);
-  - **`Esc`** — отмена диктовки;
-  - Подавление случайного открытия меню «Пуск» на Windows и перехват глобального сочетания через `CGEventTap` на macOS.
-- **Плавающая мини-панель без перехвата фокуса (`WS_EX_NOACTIVATE` / `NSWindowStyleMaskNonactivatingPanel`):** показывает уровень микрофона и живой текст поверх активного приложения.
-- **Безопасная вставка (`Ctrl+V` / `Cmd+V`):** независимо от раскладки клавиатуры, с предварительным сохранением и полным восстановлением переносимых форматов буфера обмена (текст, скриншоты/изображения, файлы, HTML/RTF) и маркером `org.nspasteboard.TransientType` на macOS.
-- **Защита длинной речи и аварийное восстановление:**
-  - Параллельная запись речи в 16 кГц WAV (`Recordings/` в каталоге данных приложения) с периодическими контрольными точками заголовка — при сбое или обрыве микрофона запись можно дораспознать через пункт меню *«Распознать последнюю незавершённую запись»*;
-  - Восстановление незавершённого `draft.json` при старте;
-  - Компактный ротируемый лог технических событий `app.log` (строго без записи распознанного текста и аудио).
-- **Распознавание аудиофайлов офлайн (параллельно с диктовкой):** откройте *«Распознать аудио…»* в настройках или *«Распознать аудиофайл…»* в трее, перетащите файл в окно (или выберите в проводнике). Поддерживаются **MP3, Opus, M4A (AAC-LC и ALAC), WAV, FLAC, AAC, Ogg Vorbis, AIFF, CAF**, а также совместимые аудиодорожки **MP4, WebM и MKV**. *(Форматы AMR, WMA и проприетарные форматы диктофонов не поддерживаются.)* Расшифровка файла идёт в отдельном фоновом ASR-потоке (`tinyasr-import` с пониженным приоритетом CPU) поверх общей модели `Arc<Models>` и **не блокирует живую диктовку** (`tinyasr-dictation`) — как на Windows, так и на macOS можно одновременно расшифровывать длинный файл и диктовать текст горячей клавишей. Исходный файл открывается только на чтение; результат можно скопировать или сохранить в UTF-8 `.txt`.
-- **Обновление в один клик (без установщика):** тихая read-only проверка стабильных релизов на GitHub раз в 24 часа (отключается в Настройках, без телеметрии), сверка `SHA256SUMS.txt`, ожидание окончания активной диктовки/импорта и атомарная замена `dictor.exe` или `Dictor.app` с сохранением имени файла, настроек и резервным `.bak`-откатом.
-
----
-
 ## Локальная сборка из исходников
 
-В репозитории уже присутствуют исходники `vendor/tinyasr` и сжатые веса моделей в `assets/models/`. Платформенные части разделены через `#[cfg(target_os = ...)]` — при сборке под Windows код macOS не компилируется, и наоборот:
+В репозитории уже присутствуют исходники `vendor/tinyasr` и сжатые веса моделей в `assets/models/`. Платформенные части разделены через `#[cfg(target_os = ...)]` — при сборке под одну ОС код других не компилируется:
 
-| Слой | Общее ядро | Windows (`x64`) | macOS (`Apple Silicon`) |
-| :--- | :--- | :--- | :--- |
-| **Интерфейс (UI)** | `src/ui/icon.rs`, `src/ui/mod.rs` | `src/ui/windows/` | `src/ui/macos/` |
-| **Горячие клавиши** | `src/hotkey/state.rs`, `binding.rs` | `src/hotkey/win32_hook.rs` | `src/hotkey/macos_tap.rs` |
-| **Системные адаптеры** | `src/asr/`, `src/audio/`, `src/storage/`, `src/app/` | Win32-ветки в `clipboard/paste.rs`, `single_instance.rs`, `autostart.rs` | AppKit/CGEvent-ветки в `clipboard/paste.rs`, `single_instance.rs`, `autostart.rs` |
-| **Ресурсы и сборка** | `Cargo.toml`, `build.rs` | `assets/dictor.*`, `assets/app.manifest`, `.cargo/config.toml` | `assets/macos/`, `scripts/build-macos-app.sh` |
+| Слой | Общее ядро | Windows (`x64`) | macOS (`Apple Silicon`) | Linux (`x86_64`) |
+| :--- | :--- | :--- | :--- | :--- |
+| **Интерфейс (UI)** | `src/ui/icon.rs`, `src/ui/mod.rs`, `src/ui/theme.rs` | `src/ui/windows/` | `src/ui/macos/` | `src/ui/linux/` |
+| **Горячие клавиши** | `src/hotkey/state.rs`, `binding.rs` | `src/hotkey/win32_hook.rs` | `src/hotkey/macos_tap.rs` | `src/hotkey/linux.rs` |
+| **Системные адаптеры** | `src/asr/`, `src/audio/`, `src/storage/`, `src/app/` | Win32-ветки в `clipboard/paste.rs`, `single_instance.rs`, `autostart.rs` | AppKit/CGEvent-ветки в `clipboard/paste.rs`, `single_instance.rs`, `autostart.rs` | `clipboard/paste/linux.rs`, GTK/Unix/XDG-ветки в `single_instance.rs`, `autostart.rs` |
+| **Ресурсы и сборка** | `Cargo.toml`, `build.rs` | `assets/dictor.*`, `assets/app.manifest`, `.cargo/config.toml` | `assets/macos/`, `scripts/build-macos-app.sh` | `packaging/linux/`, `scripts/build-linux.sh` |
 
 ### Windows 10/11 x64
 
@@ -194,6 +250,19 @@ bash scripts/build-linux.sh           # соберёт .tar.gz, .deb и .AppImag
 
 ---
 
+## English Summary (for search & global users)
+
+**Dictor** is a **Rust-based** (`100% native Rust + Win32/Direct2D/WASAPI` on Windows, `AppKit/CGEvent/CoreAudio` on macOS, and `GTK4/ALSA` on Linux), single-binary offline speech-to-text & audio transcription app for **Windows 10/11 x64**, **macOS (Apple Silicon)**, and **Linux x86_64**, powered by **[tinyasr](https://github.com/dkaraush/tinyasr)** (**Zipformer2 `en-ru-uk`**, 63M params, `int4`) and **Silero VAD**.
+
+- **One-click download**: [Windows x64 (`dictor.exe`)](https://github.com/sefga/dictor-tinyasr/releases/latest/download/dictor.exe) · [macOS Apple Silicon (`Dictor-macos-arm64.dmg`)](https://github.com/sefga/dictor-tinyasr/releases/latest/download/Dictor-macos-arm64.dmg) · [macOS ZIP](https://github.com/sefga/dictor-tinyasr/releases/latest/download/Dictor-macos-arm64.zip) · [Linux test build (`linux-v0.4.0-rc.1`)](https://github.com/sefga/dictor-tinyasr/releases/tag/linux-v0.4.0-rc.1) · [Android test APK (`android-v0.1.0-rc.3`)](https://github.com/sefga/dictor-tinyasr/releases/tag/android-v0.1.0-rc.3) · [All release assets](https://github.com/sefga/dictor-tinyasr/releases/latest) *(on macOS 15+, ad-hoc release builds require either **System Settings → Privacy & Security → Open Anyway** or `xattr -dr com.apple.quarantine /Applications/Dictor.app` on first launch — see `Как открыть на Mac.txt` inside the `.dmg`)*
+- **Zero dependencies**: single portable ~37 MiB `dictor.exe` on Windows (static CRT `+crt-static`, no `VCRUNTIME140.dll`) and self-contained `Dictor.app` on macOS (system frameworks only; no Python, no Electron, no GPU/CUDA required).
+- **Built for weak / low-end CPUs**: reserves at least 1 CPU core for OS/audio (`threads = (cores - 1).clamp(1, 4)`), automatically enables `low_cpu` mode on `<= 4` logical cores while preserving full `beam = 4` finalization, defaults to `Auto (RU + EN)` for lower decoder load, and uses high-priority audio capture (`MMCSS "Audio"` on Windows, lock-free packet pooling across platforms) to survive `Xrun` bursts without losing speech.
+- **Data-safe & offline**: incremental WAV checkpointing + crash recovery, 15-minute hands-free cap, multi-format clipboard snapshot/restore (preserves screenshots/files/HTML/RTF), and pure-Rust offline file transcription via `Symphonia` (`MP3`, `Opus`, `M4A`, `WAV`, `FLAC`, `AAC`, `OGG`, `AIFF`, `CAF`, `MP4`, `WebM`, `MKV`).
+- **Screenshots above**: captured on Windows (`v0.3.2`).
+- **License**: **GNU GPL v3.0 or later** (`GPL-3.0-or-later`).
+
+---
+
 ## Участники (Contributors)
 
 - **[@dumatel42](https://github.com/dumatel42)** — нативный порт Dictor для macOS Apple Silicon (PR #1).
@@ -205,7 +274,7 @@ bash scripts/build-linux.sh           # соберёт .tar.gz, .deb и .AppImag
 
 Проект **Диктор (`tinyasr-desktop`)** распространяется на условиях **[GNU General Public License v3.0 or later (`GPL-3.0-or-later`)](LICENSE)**, поскольку использует и включает исходный код и веса моделей **[tinyasr](https://github.com/dkaraush/tinyasr)** (`GPL-3.0-or-later`).
 
-При распространении скомпилированных сборок (`dictor.exe` / `Dictor.app`) и исходного кода соблюдены все требования используемых лицензий:
+При распространении скомпилированных сборок (`dictor.exe` / `Dictor.app` / пакеты Linux) и исходного кода соблюдены все требования используемых лицензий:
 
 | Компонент | Лицензия | Источник и примечание |
 | :--- | :--- | :--- |
@@ -219,4 +288,4 @@ bash scripts/build-linux.sh           # соберёт .tar.gz, .deb и .AppImag
 
 ## Ключевые слова и хэштеги
 
-`#tinyasr` `#zipformer` `#zipformer2` `#silerovad` `#silero-vad` `#rust` `#rustlang` `#rust-based` `#speechtotext` `#speech-to-text` `#speechrecognition` `#asr` `#offlineasr` `#offline-speech-recognition` `#voice-dictation` `#dictation` `#russian` `#english` `#windows` `#win32` `#macos` `#applesilicon` `#appkit` `#coreaudio` `#lowendpc` `#weak-cpu` `#cpu-inference` `#no-gpu` `#single-binary` `#symphonia` `#dictor`
+`#tinyasr` `#zipformer` `#zipformer2` `#silerovad` `#silero-vad` `#rust` `#rustlang` `#rust-based` `#speechtotext` `#speech-to-text` `#speechrecognition` `#asr` `#offlineasr` `#offline-speech-recognition` `#voice-dictation` `#dictation` `#russian` `#english` `#windows` `#win32` `#macos` `#applesilicon` `#appkit` `#coreaudio` `#linux` `#gtk4` `#lowendpc` `#weak-cpu` `#cpu-inference` `#no-gpu` `#single-binary` `#symphonia` `#dictor`
