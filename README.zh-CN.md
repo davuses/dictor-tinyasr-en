@@ -8,7 +8,7 @@
   <strong>中文</strong>
 </p>
 
-# Dictor
+# Dictor — 本地离线语音转文字与听写
 
 **免费、开源、完全离线的 Wispr Flow 与云端语音输入替代方案 — 基于纯 Rust（`tinyasr`）。**
 
@@ -109,5 +109,9 @@
 ## 技术栈与构建
 
 **Rust**（Win32/Direct2D · AppKit · GTK4）+ [`tinyasr`](https://github.com/dkaraush/tinyasr)（`Zipformer2`, `en-ru-uk`, 63M, `int4`）+ **Silero VAD** + `cpal` + **Symphonia**。完整构建步骤、macOS 签名与 Wayland 权限说明见 [README.md](README.md#build-from-source)。
+
+## 致谢与许可证
+
+感谢 **Dmytro Karaush（[@dkaraush](https://github.com/dkaraush)）**、**Telegram 开发团队**以及 **Pavel Durov** 开源 **[TinyASR](https://github.com/dkaraush/tinyasr)** 与轻量化开放模型（[`TelegramMessenger/TinyASR`](https://huggingface.co/TelegramMessenger/TinyASR)），让所有人都能在开源社区中受益。
 
 **许可证：** [GPL-3.0-or-later](LICENSE) · [NOTICE](NOTICE) · [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)。

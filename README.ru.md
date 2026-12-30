@@ -8,7 +8,7 @@
   <a href="README.zh-CN.md">中文</a>
 </p>
 
-# Диктор (Dictor)
+# Dictor — локальная расшифровка речи и офлайн-диктовка
 
 **Бесплатная офлайн-замена Wispr Flow и других облачных сервисов диктовки — на чистом Rust (`tinyasr`).**
 
@@ -24,7 +24,7 @@
 <p>
   Нажмите горячую клавишу, говорите — и текст вставится в <strong>любое окно</strong>. <strong>Полностью офлайн</strong>, без подписок, облака, Python, Electron, FFmpeg и видеокарты (<strong>0 ГБ VRAM</strong>).
   <br />
-  Один бинарный файл (~37 МиБ: <a href="dist/dictor.exe"><code>dictor.exe</code></a> на Windows, <code>Dictor.app</code> на macOS) со встроенной моделью <a href="https://github.com/dkaraush/tinyasr"><strong>tinyasr</strong></a> (<code>en-ru-uk</code>, Zipformer2) и <strong>Silero VAD</strong>.
+  Один бинарный файл (~37 МиБ: <a href="dist/dictor.exe"><code>dictor.exe</code></a> на Windows, <code>Dictor.app</code> на macOS) на базе открытых моделей <a href="https://github.com/dkaraush/tinyasr"><strong>TinyASR</strong></a> (<code>en-ru-uk</code>, Zipformer2) от Telegram и <strong>Silero VAD</strong>.
 </p>
 
 <p>
@@ -263,7 +263,9 @@ bash scripts/build-linux.sh           # .tar.gz, .deb и .AppImage в dist/
 
 ---
 
-## Участники
+## Благодарность и участники
+
+Спасибо **Дмитрию Караушу ([@dkaraush](https://github.com/dkaraush))**, **разработчикам Telegram** и **Павлу Дурову** за открытый движок **[TinyASR](https://github.com/dkaraush/tinyasr)** и открытые компактные модели ([`TelegramMessenger/TinyASR`](https://huggingface.co/TelegramMessenger/TinyASR)) — теперь они служат всем вместе с открытым исходным кодом.
 
 - **[@dumatel42](https://github.com/dumatel42)** — нативный порт для macOS Apple Silicon (PR #1).
 - **[@antonstu](https://github.com/antonstu)** — анализ падения `NSPasteboard.accessBehavior` на macOS 14.7.1 и проверки артефактов обновления ([Issue #3](https://github.com/sefga/dictor-tinyasr/issues/3)).

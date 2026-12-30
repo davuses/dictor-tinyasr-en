@@ -8,7 +8,7 @@
   <a href="README.zh-CN.md">中文</a>
 </p>
 
-# Диктор (Dictor)
+# Dictor — локальна розшифровка мовлення та офлайн-диктування
 
 **Безкоштовна офлайн-альтернатива Wispr Flow та хмарним сервісам диктування — на чистому Rust (`tinyasr`).**
 
@@ -128,6 +128,8 @@
 
 **Rust** (Win32/Direct2D · AppKit · GTK4) · [`tinyasr`](https://github.com/dkaraush/tinyasr) (`en-ru-uk`, Zipformer2, `int4`) · **Silero VAD** · `cpal` (WASAPI / CoreAudio / ALSA) · **Symphonia** + `symphonia-opus`. Повні інструкції зі збірки: [README.md](README.md#build-from-source) · [README.ru.md](README.ru.md#локальная-сборка-из-исходников).
 
-## Учасники та ліцензія
+## Подяка, учасники та ліцензія
+
+Дякуємо **Дмитру Караушу ([@dkaraush](https://github.com/dkaraush))**, **розробникам Telegram** і **Павлу Дурову** за відкритий рушій **[TinyASR](https://github.com/dkaraush/tinyasr)** та відкриті моделі ([`TelegramMessenger/TinyASR`](https://huggingface.co/TelegramMessenger/TinyASR)) — тепер вони служать усім у відкритому коді.
 
 Учасники: **[@dumatel42](https://github.com/dumatel42)** (порт macOS, PR #1), **[@antonstu](https://github.com/antonstu)** (діагностика macOS 14.7.1, [Issue #3](https://github.com/sefga/dictor-tinyasr/issues/3)). Ліцензія: **[GPL-3.0-or-later](LICENSE)** ([NOTICE](NOTICE), [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)).

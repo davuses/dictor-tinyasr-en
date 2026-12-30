@@ -8,7 +8,7 @@
   <a href="README.zh-CN.md">中文</a>
 </p>
 
-# Dictor
+# Dictor — Local Speech-to-Text & Offline Voice Dictation
 
 **Free, offline, open-source alternative to Wispr Flow and cloud dictation services — built in pure Rust (`tinyasr`).**
 
@@ -24,7 +24,7 @@
 <p>
   Press a hotkey, speak, and text is pasted into <strong>any app</strong> — <strong>100% offline</strong>, no subscription, no account, no Python, no Electron, no FFmpeg, and <strong>0 GB VRAM</strong>.
   <br />
-  A single ~37 MiB native binary (<a href="dist/dictor.exe"><code>dictor.exe</code></a> on Windows, <code>Dictor.app</code> on macOS) with bundled <a href="https://github.com/dkaraush/tinyasr"><strong>tinyasr</strong></a> (<code>en-ru-uk</code>, Zipformer2) punctuation/capitalization and <strong>Silero VAD</strong>.
+  A single ~37 MiB native binary (<a href="dist/dictor.exe"><code>dictor.exe</code></a> on Windows, <code>Dictor.app</code> on macOS) powered by open-source <a href="https://github.com/dkaraush/tinyasr"><strong>TinyASR</strong></a> (<code>en-ru-uk</code>, Zipformer2) models released by Telegram and <strong>Silero VAD</strong>.
 </p>
 
 <p>
@@ -263,7 +263,9 @@ Specs: [File import](specs/dictor-next.md) · [Dictation](specs/001-tinyasr-desk
 
 ---
 
-## Contributors
+## Acknowledgements & Contributors
+
+Special thanks to **Dmytro Karaush ([@dkaraush](https://github.com/dkaraush))**, the **Telegram developers**, and **Pavel Durov** for creating and open-sourcing **[TinyASR](https://github.com/dkaraush/tinyasr)** and its compact open models ([`TelegramMessenger/TinyASR`](https://huggingface.co/TelegramMessenger/TinyASR)) — now serving everyone freely in open source.
 
 - **[@dumatel42](https://github.com/dumatel42)** — native macOS Apple Silicon port (PR #1).
 - **[@antonstu](https://github.com/antonstu)** — root-cause analysis of the `NSPasteboard.accessBehavior` crash on macOS 14.7.1 and updater platform-asset check ([Issue #3](https://github.com/sefga/dictor-tinyasr/issues/3)).

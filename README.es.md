@@ -8,7 +8,7 @@
   <a href="README.zh-CN.md">中文</a>
 </p>
 
-# Dictor
+# Dictor — transcripción y dictado de voz local sin conexión
 
 **Alternativa gratuita, abierta y 100% sin conexión a Wispr Flow y otros servicios de dictado en la nube — hecha en Rust (`tinyasr`).**
 
@@ -109,5 +109,9 @@ Alternativas abiertas de dictado local y motores STT:
 ## Arquitectura y compilación
 
 **Rust** (Win32/Direct2D · AppKit · GTK4) + [`tinyasr`](https://github.com/dkaraush/tinyasr) (`Zipformer2`, `en-ru-uk`, 63M, `int4`) + **Silero VAD** + `cpal` + **Symphonia**. Guía completa de compilación, firma macOS y permisos Wayland: [README.md](README.md#build-from-source).
+
+## Agradecimientos y licencia
+
+Gracias a **Dmytro Karaush ([@dkaraush](https://github.com/dkaraush))**, a los **desarrolladores de Telegram** y a **Pavel Durov** por liberar **[TinyASR](https://github.com/dkaraush/tinyasr)** y sus modelos abiertos ([`TelegramMessenger/TinyASR`](https://huggingface.co/TelegramMessenger/TinyASR)): ahora están al servicio de todos en código abierto.
 
 **Licencia:** [GPL-3.0-or-later](LICENSE) · [NOTICE](NOTICE) · [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
