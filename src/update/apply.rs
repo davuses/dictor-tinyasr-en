@@ -49,7 +49,7 @@ where
     #[cfg(not(target_os = "linux"))]
     let created = fs::create_dir(&staging_dir);
     created
-        .map_err(|e| format!("Не удалось создать временный каталог обновления: {e}"))?;
+        .map_err(|e| format!("Could not create the update folder: {e}"))?;
 
     let result = stage_inner(target, &staging_dir, cancel, &mut on_progress);
     if result.is_err() {
@@ -70,7 +70,7 @@ where
     let sums_text = download_text(&target.checksums_url, cancel)?;
     let expected_sha256 = parse_sha256sums(&sums_text, &target.asset_name).ok_or_else(|| {
         format!(
-            "В файле SHA256SUMS.txt не найдена запись для {}",
+            "No checksum for {} in SHA256SUMS.txt",
             target.asset_name
         )
     })?;
@@ -84,23 +84,23 @@ where
 
     let size = fs::metadata(&part_path).map(|m| m.len()).unwrap_or(0);
     if size == 0 {
-        return Err("Скачанный файл обновления оказался пустым".into());
+        return Err("The downloaded update is empty".into());
     }
 
     fs::rename(&part_path, &artifact_path)
-        .map_err(|e| format!("Не удалось подготовить скачанный файл: {e}"))?;
+        .map_err(|e| format!("Could not prepare the download: {e}"))?;
 
     let actual_sha256 = compute_file_sha256(&artifact_path)?;
     if actual_sha256 != expected_sha256 {
         return Err(format!(
-            "Контрольная сумма SHA-256 не совпала (ожидалось {expected_sha256}, получено {actual_sha256})"
+            "SHA-256 mismatch (expected {expected_sha256}, got {actual_sha256})"
         ));
     }
 
     #[cfg(target_os = "windows")]
     let (staged_app_path, target_path) = {
         let exe = std::env::current_exe()
-            .map_err(|e| format!("Не удалось определить путь к текущему exe: {e}"))?;
+            .map_err(|e| format!("Could not locate the running executable: {e}"))?;
         (artifact_path.clone(), exe)
     };
 
@@ -188,7 +188,7 @@ pub fn is_dir_writable(dir: &Path) -> bool {
 /// Копирует проверенный артефакт в папку «Загрузки», не перезаписывая существующие файлы.
 pub fn copy_to_downloads(src: &Path, desired_name: &str) -> Result<PathBuf, String> {
     let dir = downloads_dir()?;
-    fs::create_dir_all(&dir).map_err(|e| format!("Не удалось открыть папку «Загрузки»: {e}"))?;
+    fs::create_dir_all(&dir).map_err(|e| format!("Could not open Downloads: {e}"))?;
 
     let mut dest = dir.join(desired_name);
     if dest.exists() {
@@ -212,7 +212,7 @@ pub fn copy_to_downloads(src: &Path, desired_name: &str) -> Result<PathBuf, Stri
         }
     }
 
-    fs::copy(src, &dest).map_err(|e| format!("Не удалось сохранить файл в «Загрузки»: {e}"))?;
+    fs::copy(src, &dest).map_err(|e| format!("Could not save to Downloads: {e}"))?;
     let _ = reveal_file_in_file_manager(&dest);
     Ok(dest)
 }
@@ -221,9 +221,9 @@ pub fn copy_to_downloads(src: &Path, desired_name: &str) -> Result<PathBuf, Stri
 pub fn swap_file_with_backup(target: &Path, staged: &Path, bak: &Path) -> Result<(), String> {
     let target_dir = target
         .parent()
-        .ok_or_else(|| "Некорректный целевой путь без родительской папки".to_string())?;
+        .ok_or_else(|| "Destination has no parent folder".to_string())?;
     fs::create_dir_all(target_dir)
-        .map_err(|e| format!("Не удалось подготовить целевую папку: {e}"))?;
+        .map_err(|e| format!("Could not prepare the destination folder: {e}"))?;
 
     let tmp_new = target_dir.join(format!(
         ".dictor-new-{}-{}.tmp",
@@ -237,7 +237,7 @@ pub fn swap_file_with_backup(target: &Path, staged: &Path, bak: &Path) -> Result
     }
     #[cfg(target_os = "linux")]
     if fs::symlink_metadata(bak).is_ok() || fs::symlink_metadata(&tmp_new).is_ok() {
-        return Err("Резервная копия или временный файл уже существует".into());
+        return Err("Backup or temporary file already exists".into());
     }
 
     if staged.is_dir() {
@@ -256,7 +256,7 @@ pub fn swap_file_with_backup(target: &Path, staged: &Path, bak: &Path) -> Result
         }
         #[cfg(not(target_os = "linux"))]
         fs::copy(staged, &tmp_new)
-            .map_err(|e| format!("Не удалось скопировать новую версию в целевую папку: {e}"))?;
+            .map_err(|e| format!("Could not copy the update to its destination: {e}"))?;
     }
 
     if target.exists()
@@ -270,7 +270,7 @@ pub fn swap_file_with_backup(target: &Path, staged: &Path, bak: &Path) -> Result
         })
     {
         let _ = remove_path_any(&tmp_new);
-        return Err(format!("Не удалось создать резервную копию {target:?}: {err}"));
+        return Err(format!("Could not back up {target:?}: {err}"));
     }
 
     if let Err(err) = retry_io(25, Duration::from_millis(200), || {
@@ -278,7 +278,7 @@ pub fn swap_file_with_backup(target: &Path, staged: &Path, bak: &Path) -> Result
     }) {
         let _ = remove_path_any(&tmp_new);
         let _ = restore_backup(target, bak);
-        return Err(format!("Не удалось установить новую версию {target:?}: {err}"));
+        return Err(format!("Could not install the update at {target:?}: {err}"));
     }
 
     Ok(())
@@ -297,7 +297,7 @@ pub fn restore_backup(target: &Path, bak: &Path) -> Result<(), String> {
         let _ = retry_io(15, Duration::from_millis(150), || remove_path_any(target));
     }
     retry_io(15, Duration::from_millis(150), || fs::rename(bak, target))
-        .map_err(|e| format!("Не удалось восстановить резервную копию: {e}"))
+        .map_err(|e| format!("Could not restore the backup: {e}"))
 }
 
 /// Заменяет файл с помощью `swap_file_with_backup` и откатывает `.bak`, если запуск `launch_fn` не удался.
@@ -315,9 +315,9 @@ where
         let rollback_res = restore_backup(target, bak);
         return match rollback_res {
             Ok(()) => Err(format!(
-                "{err}. Предыдущая версия автоматически восстановлена из резервной копии."
+                "{err}. Previous version restored automatically."
             )),
-            Err(rb_err) => Err(format!("{err}. Ошибка отката: {rb_err}")),
+            Err(rb_err) => Err(format!("{err}. Rollback failed: {rb_err}")),
         };
     }
     Ok(())
@@ -420,7 +420,7 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<(), String> {
     }
     #[cfg(not(target_os = "macos"))]
     {
-        copy_dir_std(src, dst).map_err(|e| format!("Ошибка копирования каталога: {e}"))
+        copy_dir_std(src, dst).map_err(|e| format!("Could not copy folder: {e}"))
     }
 }
 
@@ -460,7 +460,7 @@ pub fn prepare_and_launch_apply(
     #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
     {
         let _ = (staged, autostart_enabled);
-        Err("Самообновление не поддерживается на этой платформе".into())
+        Err("Self-update is unavailable on this platform".into())
     }
 }
 
@@ -492,7 +492,7 @@ pub fn run_apply_update_mode(args: &ApplyArgs) -> i32 {
         }
         #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
         {
-            Err("Платформа не поддерживается".to_string())
+            Err("Unsupported platform".to_string())
         }
     };
 
@@ -568,13 +568,13 @@ fn check_child_quick_health(child: &mut Child) -> Result<(), String> {
         match child.try_wait() {
             Ok(Some(status)) if !status.success() => {
                 return Err(format!(
-                    "Обновлённый бинарник завершился сразу после запуска (код {:?})",
+                    "Updated app exited immediately (code {:?})",
                     status.code()
                 ));
             }
             Ok(Some(_)) => return Ok(()),
             Ok(None) => thread::sleep(Duration::from_millis(50)),
-            Err(e) => return Err(format!("Не удалось проверить запуск новой версии: {e}")),
+            Err(e) => return Err(format!("Could not verify startup: {e}")),
         }
     }
     Ok(())
@@ -586,7 +586,7 @@ fn show_trampoline_error(msg: &str) {
         use windows::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
         use windows::core::PCWSTR;
 
-        let title: Vec<u16> = "Диктор — Ошибка обновления"
+        let title: Vec<u16> = "Dictor — Update failed"
             .encode_utf16()
             .chain(std::iter::once(0))
             .collect();
@@ -602,7 +602,7 @@ fn show_trampoline_error(msg: &str) {
     }
     #[cfg(not(target_os = "windows"))]
     {
-        eprintln!("Диктор — Ошибка обновления: {msg}");
+        eprintln!("Dictor — Update failed: {msg}");
     }
 }
 
@@ -705,7 +705,7 @@ mod windows_imp {
             ..Default::default()
         };
         unsafe { ShellExecuteExW(&mut sei) }
-            .map_err(|e| format!("Отмена или ошибка повышения прав UAC: {e}"))
+            .map_err(|e| format!("Administrator access canceled or unavailable: {e}"))
     }
 
     pub fn prepare_and_launch_apply(
@@ -715,7 +715,7 @@ mod windows_imp {
         let target_dir = staged
             .target_path
             .parent()
-            .ok_or("Не удалось определить папку приложения")?;
+            .ok_or("Could not locate the application folder")?;
 
         if is_dir_writable(target_dir) {
             let args = build_apply_arg_list(staged, autostart_enabled, false);
@@ -723,7 +723,7 @@ mod windows_imp {
                 .args(&args)
                 .creation_flags(CREATE_NO_WINDOW.0)
                 .spawn()
-                .map_err(|e| format!("Не удалось запустить помощник обновления: {e}"))?;
+                .map_err(|e| format!("Could not start the update helper: {e}"))?;
             return Ok(ApplyLaunchOutcome::TrampolineStarted);
         }
 
@@ -742,7 +742,7 @@ mod windows_imp {
         let target_dir = args
             .target
             .parent()
-            .ok_or("Отсутствует родительский каталог целевого exe")?;
+            .ok_or("Target executable has no parent folder")?;
         let file_name = args
             .target
             .file_name()
@@ -768,7 +768,7 @@ mod windows_imp {
             let mut child = Command::new(new_exe)
                 .args(&cleanup_args)
                 .spawn()
-                .map_err(|e| format!("Не удалось запустить обновлённый файл: {e}"))?;
+                .map_err(|e| format!("Could not launch the updated app: {e}"))?;
             check_child_quick_health(&mut child)
         })
     }
@@ -919,7 +919,7 @@ mod macos_imp {
             cmd.arg("--autostart");
         }
         cmd.spawn()
-            .map_err(|e| format!("Не удалось запустить помощник обновления: {e}"))?;
+            .map_err(|e| format!("Could not start the update helper: {e}"))?;
         Ok(ApplyLaunchOutcome::TrampolineStarted)
     }
 
@@ -1147,7 +1147,7 @@ pub mod linux_imp {
             cmd.arg("--autostart");
         }
         cmd.spawn()
-            .map_err(|e| format!("Не удалось запустить помощник обновления: {e}"))?;
+            .map_err(|e| format!("Could not start the update helper: {e}"))?;
         Ok(ApplyLaunchOutcome::TrampolineStarted)
     }
 
@@ -1198,7 +1198,7 @@ pub mod linux_imp {
                         .unwrap_or_default(),
                 )
                 .spawn()
-                .map_err(|e| format!("Не удалось запустить обновлённый файл: {e}"))?;
+                .map_err(|e| format!("Could not launch the updated app: {e}"))?;
 
             let deadline = Instant::now() + Duration::from_secs(45);
             while Instant::now() < deadline {

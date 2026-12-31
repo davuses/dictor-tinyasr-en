@@ -135,9 +135,9 @@ pub enum TriggerMode {
 impl TriggerMode {
     pub fn label_ru(self) -> &'static str {
         match self {
-            Self::Hybrid => "Гибрид (как в Wispr Flow)",
-            Self::PushToTalk => "Удержание (Push-to-Talk)",
-            Self::Toggle => "Переключение (Toggle)",
+            Self::Hybrid => "Hybrid (hold or tap)",
+            Self::PushToTalk => "Hold to talk",
+            Self::Toggle => "Toggle",
         }
     }
 
@@ -208,7 +208,7 @@ impl HotkeyBinding {
             parts.push(vk_label(vk));
         }
         if parts.is_empty() {
-            "Не задано".to_string()
+            "Unassigned".to_string()
         } else {
             parts.join(" + ")
         }

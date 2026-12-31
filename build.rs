@@ -17,7 +17,7 @@ fn main() {
         println!("cargo:rerun-if-changed={}", path.display());
         if !path.is_file() {
             panic!(
-                "Отсутствует файл модели {}. Запустите: powershell -NoProfile -ExecutionPolicy Bypass -File .\\scripts\\fetch-models.ps1",
+                "Missing model file {}. Run: powershell -NoProfile -ExecutionPolicy Bypass -File .\\scripts\\fetch-models.ps1",
                 path.display()
             );
         }

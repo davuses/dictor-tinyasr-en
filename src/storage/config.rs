@@ -34,8 +34,8 @@ impl LanguageMode {
 
     pub fn label_ru(self) -> &'static str {
         match self {
-            LanguageMode::Auto => "Авто (RU + EN)",
-            LanguageMode::Ru => "Русский (RU)",
+            LanguageMode::Auto => "Auto (RU + EN)",
+            LanguageMode::Ru => "Russian (RU)",
             LanguageMode::En => "English (EN)",
         }
     }

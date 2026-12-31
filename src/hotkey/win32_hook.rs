@@ -49,7 +49,7 @@ impl Win32KeyboardHook {
         drop(guard);
 
         let module = unsafe { GetModuleHandleW(None) }
-            .map_err(|e| format!("Не удалось получить модуль приложения: {e}"))?;
+            .map_err(|e| format!("Could not load the application module: {e}"))?;
         let hhook = unsafe {
             SetWindowsHookExW(
                 WH_KEYBOARD_LL,
@@ -58,7 +58,7 @@ impl Win32KeyboardHook {
                 0,
             )
         }
-        .map_err(|e| format!("Не удалось установить WH_KEYBOARD_LL: {e}"))?;
+        .map_err(|e| format!("Could not install the keyboard hook: {e}"))?;
 
         let stop_flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let stop_clone = stop_flag.clone();

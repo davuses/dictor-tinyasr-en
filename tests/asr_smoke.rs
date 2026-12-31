@@ -129,7 +129,11 @@ fn offline_file_import_recognizes_speech_across_formats() {
         let before = std::fs::read(&path).unwrap();
         worker.send(AsrCommand::TranscribeFile {
             path: path.clone(),
-            language: LanguageMode::Ru,
+            language: match std::env::var("TINYASR_TEST_LANGUAGE").as_deref() {
+                Ok("en") => LanguageMode::En,
+                Ok("auto") => LanguageMode::Auto,
+                _ => LanguageMode::Ru,
+            },
             cancel: Arc::new(AtomicBool::new(false)),
         });
         loop {
@@ -318,7 +322,7 @@ fn concurrent_file_import_and_dictation_do_not_block_each_other() {
             other => panic!("expected immediate rejection before active file finished, got {other:?}"),
         }
     };
-    assert!(reject_err.contains("уже обрабатывается"));
+    assert!(reject_err.contains("already being processed"));
 
     cancel_second.store(true, Ordering::Release);
     loop {

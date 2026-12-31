@@ -146,7 +146,7 @@ impl AsrWorkerHandle {
                     .is_err()
                 {
                     (self.emit)(AsrUiEvent::FileFinished(Err(
-                        "Файл уже обрабатывается. Дождитесь результата или отмените распознавание."
+                        "A file is already being processed. Wait or cancel transcription."
                             .into(),
                     )));
                     return;
@@ -162,7 +162,7 @@ impl AsrWorkerHandle {
                 {
                     self.import_busy.store(false, Ordering::Release);
                     (self.emit)(AsrUiEvent::FileFinished(Err(
-                        "Поток распознавания файлов остановлен.".into(),
+                        "File transcription stopped.".into(),
                     )));
                 }
             }
@@ -300,11 +300,11 @@ impl<'m> ActiveSession<'m> {
     }
 
     fn report_read_failure(&self, error: io::Error, emit: &dyn Fn(AsrUiEvent)) {
-        let mut message = format!("Не удалось прочитать запись: {error}");
+        let mut message = format!("Could not read the recording: {error}");
         let partial =
             compose_with_prefix(&self.committed, self.has_committed, &self.open, &self.tail);
         if !partial.is_empty() && self.recording.save_partial(&partial).is_ok() {
-            message.push_str(". Промежуточный текст сохранён");
+            message.push_str(". Partial transcript saved");
         }
         emit(AsrUiEvent::Failed {
             session_id: self.id,

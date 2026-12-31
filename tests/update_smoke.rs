@@ -80,7 +80,7 @@ fn rolls_back_backup_when_new_binary_fails_to_launch() {
     })
     .expect_err("failed launch must return error and roll back");
 
-    assert!(err.contains("восстановлена"));
+    assert!(err.contains("restored"));
     assert_eq!(fs::read(&target).unwrap(), b"GOOD_PREVIOUS_V020");
     assert!(!bak.exists());
 
@@ -132,7 +132,7 @@ fn update_policy_and_ui_status_contracts_hold() {
     assert!(is_check_due(true, 0, 10_000_000_000));
 
     let (tag, ver) =
-        parse_release_tag_from_url("https://github.com/sefga/dictor-tinyasr/releases/tag/v0.3.0")
+        parse_release_tag_from_url("https://github.com/davuses/dictor-tinyasr-en/releases/tag/v0.3.0")
             .unwrap();
     assert_eq!(tag, "v0.3.0");
     assert_eq!(
@@ -157,7 +157,7 @@ fn update_policy_and_ui_status_contracts_hold() {
     assert!(st_avail.has_tray_badge());
     assert_eq!(
         st_avail.tray_menu_label().as_deref(),
-        Some("Доступно обновление v0.3.0 — Обновить")
+        Some("Update to v0.3.0")
     );
 
     let st_dl = UpdateStatus::Downloading {
@@ -168,7 +168,7 @@ fn update_policy_and_ui_status_contracts_hold() {
     assert_eq!(st_dl.download_percent(), Some(50));
     assert_eq!(
         st_dl.tray_menu_label().as_deref(),
-        Some("Загрузка обновления v0.3.0 (50%)…")
+        Some("Downloading update v0.3.0 (50%)…")
     );
 
     assert_eq!(
@@ -374,4 +374,10 @@ fn linux_rejects_untrusted_cleanup_and_rolls_back_before_gtk_ready() {
     assert_eq!(fs::read(&target).unwrap(), b"previous");
     assert!(!dir.join("custom-dictor.bak").exists());
     fs::remove_dir_all(dir).unwrap();
+}
+
+
+#[test]
+fn reject_upstream_release() {
+    assert!(parse_release_tag_from_url("https://github.com/sefga/dictor-tinyasr/releases/tag/v9.0.0").is_none());
 }

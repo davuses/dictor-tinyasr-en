@@ -95,7 +95,7 @@ impl TrayController {
             hIcon: icon_idle,
             ..Default::default()
         };
-        copy_wide_slice(&mut nid.szTip, "Диктор — Готов к диктовке");
+        copy_wide_slice(&mut nid.szTip, "Dictor — Ready to dictate");
 
         unsafe {
             if !Shell_NotifyIconW(NIM_ADD, &nid).as_bool() {
@@ -103,7 +103,7 @@ impl TrayController {
                 let _ = DestroyIcon(icon_idle_update);
                 let _ = DestroyIcon(icon_listening);
                 let _ = DestroyIcon(icon_paused);
-                return Err("Не удалось добавить иконку в системный трей".into());
+                return Err("Could not add the system tray icon".into());
             }
         }
 
@@ -129,16 +129,16 @@ impl TrayController {
             IconState::Idle => {
                 if self.update_status.has_tray_badge() {
                     let tip = match self.update_status.available_target() {
-                        Some(target) => format!("Диктор — Доступно обновление {}", target.tag),
-                        None => "Диктор — Обновление...".to_string(),
+                        Some(target) => format!("Dictor — Update available: {}", target.tag),
+                        None => "Dictor — Updating…".to_string(),
                     };
                     (self.icon_idle_update, tip)
                 } else {
-                    (self.icon_idle, format!("Диктор — Нажмите {hotkey_label}"))
+                    (self.icon_idle, format!("Dictor — Press {hotkey_label}"))
                 }
             }
-            IconState::Listening => (self.icon_listening, "Диктор — Идёт запись...".to_string()),
-            IconState::Paused => (self.icon_paused, "Диктор — Перехват на паузе".to_string()),
+            IconState::Listening => (self.icon_listening, "Dictor — Recording…".to_string()),
+            IconState::Paused => (self.icon_paused, "Dictor — Hotkeys paused".to_string()),
         };
         let mut nid = NOTIFYICONDATAW {
             cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32,
@@ -173,9 +173,9 @@ impl TrayController {
                 dwInfoFlags: NIIF_INFO,
                 ..Default::default()
             };
-            copy_wide_slice(&mut nid.szInfoTitle, "Диктор — Доступно обновление");
+            copy_wide_slice(&mut nid.szInfoTitle, "Dictor — Update available");
             let body = format!(
-                "Вышла версия {}. Нажмите правой кнопкой по значку, чтобы обновить в один клик.",
+                "Version {} is available. Right-click the tray icon to update.",
                 target.tag
             );
             copy_wide_slice(&mut nid.szInfo, &body);
@@ -191,7 +191,7 @@ impl TrayController {
             let sub_history: HMENU = CreatePopupMenu().ok()?;
 
             if history.is_empty() {
-                let empty_w = wide_null("(Пока пусто)");
+                let empty_w = wide_null("(No recent phrases)");
                 let _ = AppendMenuW(
                     sub_history,
                     MF_STRING | MF_GRAYED,
@@ -211,13 +211,13 @@ impl TrayController {
                 }
             }
 
-            let open_w = wide_null("Настройки...");
-            let import_w = wide_null("Распознать аудиофайл…");
-            let hist_w = wide_null("Последние фразы (копировать)");
-            let recordings_w = wide_null("Открыть папку записей");
-            let recovery_w = wide_null("Распознать последнюю незавершённую запись");
-            let pause_w = wide_null("Пауза перехвата");
-            let exit_w = wide_null("Выход");
+            let open_w = wide_null("Settings…");
+            let import_w = wide_null("Transcribe audio file…");
+            let hist_w = wide_null("Recent phrases (click to copy)");
+            let recordings_w = wide_null("Open recordings folder");
+            let recovery_w = wide_null("Transcribe last unfinished recording");
+            let pause_w = wide_null("Pause hotkeys");
+            let exit_w = wide_null("Exit");
 
             if let Some(update_label) = self.update_status.tray_menu_label() {
                 let upd_w = wide_null(&update_label);

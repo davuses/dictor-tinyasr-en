@@ -141,7 +141,7 @@ impl OverlayWindow {
                 .map_err(|e| format!("DWriteCreateFactory failed: {e}"))?;
 
             let font_name = wide_null("Segoe UI");
-            let locale = wide_null("ru-RU");
+            let locale = wide_null("en-US");
 
             let text_format = dwrite
                 .CreateTextFormat(
@@ -455,18 +455,18 @@ impl OverlayWindow {
                         OverlayPhase::Error(msg) | OverlayPhase::Notice(msg) => {
                             tail_chars(msg, 120)
                         }
-                        OverlayPhase::Starting => "Открываю микрофон...".to_string(),
+                        OverlayPhase::Starting => "Opening microphone…".to_string(),
                         OverlayPhase::Finalizing
                             if !self.model.show_live_text
                                 || self.model.live_text.trim().is_empty() =>
                         {
-                            "Распознавание...".to_string()
+                            "Transcribing…".to_string()
                         }
                         OverlayPhase::Listening if !self.model.show_live_text => {
-                            "Идёт диктовка...".to_string()
+                            "Dictating…".to_string()
                         }
                         _ if self.model.live_text.trim().is_empty() => {
-                            "Слушаю... (Esc — отмена)".to_string()
+                            "Listening… (Esc to cancel)".to_string()
                         }
                         _ => tail_chars(&self.model.live_text, 125),
                     };

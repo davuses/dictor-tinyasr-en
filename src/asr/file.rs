@@ -27,7 +27,7 @@ pub(super) fn transcribe(
     if cancel.load(Ordering::Acquire) {
         return Ok(None);
     }
-    let file = File::open(path).map_err(|error| format!("Не удалось открыть файл: {error}"))?;
+    let file = File::open(path).map_err(|error| format!("Could not open the file: {error}"))?;
     let stream = MediaSourceStream::new(Box::new(file), Default::default());
     let mut hint = Hint::new();
     if let Some(ext) = path.extension().and_then(|ext| ext.to_str()) {
@@ -35,15 +35,15 @@ pub(super) fn transcribe(
     }
     let mut format = symphonia::default::get_probe()
         .probe(&hint, stream, FormatOptions::default(), Default::default())
-        .map_err(|error| format!("Аудиофайл не поддерживается или повреждён: {error}"))?;
+        .map_err(|error| format!("Unsupported or damaged audio file: {error}"))?;
     let track = format
         .default_track(TrackType::Audio)
-        .ok_or("В файле нет аудиодорожки.")?;
+        .ok_or("No audio track found.")?;
     let params = track
         .codec_params
         .as_ref()
         .and_then(|params| params.audio())
-        .ok_or("Не удалось определить аудиокодек.")?;
+        .ok_or("Could not identify the audio codec.")?;
     let track_id = track.id;
     let start = track.start_ts.get();
     let duration = track
@@ -55,7 +55,7 @@ pub(super) fn transcribe(
     codecs.register_audio_decoder_at_tier::<OpusDecoder>(Tier::Fallback);
     let mut decoder = codecs
         .make_audio_decoder(params, &AudioDecoderOptions::default())
-        .map_err(|error| format!("Аудиокодек не поддерживается: {error}"))?;
+        .map_err(|error| format!("Unsupported audio codec: {error}"))?;
 
     let mut session = speech_session(models, language, low_cpu);
     let mut result = String::new();
@@ -73,7 +73,7 @@ pub(super) fn transcribe(
     while !cancel.load(Ordering::Acquire) {
         let Some(packet) = format
             .next_packet()
-            .map_err(|error| format!("Не удалось прочитать аудиодорожку: {error}"))?
+            .map_err(|error| format!("Could not read the audio track: {error}"))?
         else {
             if let Some((_, resampler)) = &mut filter {
                 progress(99);
@@ -87,11 +87,11 @@ pub(super) fn transcribe(
         }
         let audio = decoder
             .decode(&packet)
-            .map_err(|error| format!("Не удалось декодировать аудио: {error}"))?;
+            .map_err(|error| format!("Could not decode audio: {error}"))?;
         let rate = audio.spec().rate();
         let channels = audio.spec().channels().count();
         if !(1..=32).contains(&channels) || !(8_000..=384_000).contains(&rate) {
-            return Err("Поддерживаются 1–32 канала с частотой от 8 до 384 кГц.".into());
+            return Err("Use 1–32 channels at 8–384 kHz.".into());
         }
         if filter
             .as_ref()

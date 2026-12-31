@@ -83,7 +83,7 @@ impl RecordingWriter {
         let current = self.recording.data_bytes.load(Ordering::Relaxed);
         let total = current + samples.len() as u64 * 2;
         if total > MAX_DATA_BYTES {
-            return Err(io::Error::other("Достигнут максимальный размер WAV"));
+            return Err(io::Error::other("WAV size limit reached"));
         }
         self.buffer.clear();
         self.buffer.extend(
@@ -202,7 +202,7 @@ fn recover(path: PathBuf) -> io::Result<Option<Recording>> {
 
 fn write_header(file: &mut File, data_bytes: u64) -> io::Result<()> {
     if data_bytes > MAX_DATA_BYTES {
-        return Err(io::Error::other("Запись слишком большая для формата WAV"));
+        return Err(io::Error::other("Recording exceeds the WAV size limit"));
     }
     let bytes = data_bytes as u32;
     file.seek(SeekFrom::Start(4))?;

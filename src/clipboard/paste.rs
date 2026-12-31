@@ -82,7 +82,7 @@ mod imp {
 
         fn prepare_failed(self) -> &'static str {
             self.report("prepare");
-            "Не удалось подготовить буфер. Фраза доступна в трее."
+            "Clipboard unavailable. Copy from the tray menu."
         }
     }
 
@@ -325,7 +325,7 @@ mod imp {
         };
         copy().map_err(|error| {
             error.report("copy");
-            "Не удалось скопировать текст в буфер обмена".into()
+            "Could not copy text to the clipboard".into()
         })
     }
 
@@ -337,10 +337,10 @@ mod imp {
 
     fn check_target(target: HWND) -> Result<(), &'static str> {
         if unsafe { GetForegroundWindow() } != target {
-            return Err("Активное окно сменилось. Фраза доступна в трее.");
+            return Err("Focus changed. Copy from the tray menu.");
         }
         if modifiers_down() {
-            return Err("Клавиши не отпущены. Фраза доступна в трее.");
+            return Err("Keys still held. Copy from the tray menu.");
         }
         Ok(())
     }
@@ -366,7 +366,7 @@ mod imp {
     fn unicode_inputs(text: &str) -> Result<Vec<INPUT>, &'static str> {
         // Do not turn embedded tabs, newlines or Escape into editor commands.
         if text.chars().any(char::is_control) {
-            return Err("Буфер недоступен для вставки. Фраза доступна в трее.");
+            return Err("Cannot paste. Copy from the tray menu.");
         }
         let mut inputs = Vec::new();
         for unit in text.encode_utf16() {
@@ -409,7 +409,7 @@ mod imp {
             "clipboard",
             format_args!("SendInput partial={} code={code:#010x}", sent > 0),
         );
-        Err("Windows не приняла весь ввод. Фраза доступна в трее.")
+        Err("Windows rejected input. Copy from the tray menu.")
     }
 
     fn pending_releases(inputs: &[INPUT], sent: usize) -> &[INPUT] {
@@ -520,7 +520,7 @@ mod imp {
 
     fn paste(text: &str, target: HWND) -> Result<PasteOutcome, &'static str> {
         if target.is_invalid() {
-            return Err("Нет активного окна. Фраза доступна в трее.");
+            return Err("No active window. Copy from the tray menu.");
         }
         let deadline = Instant::now() + Duration::from_millis(750);
         while modifiers_down() && Instant::now() < deadline {
@@ -535,7 +535,7 @@ mod imp {
         let sent = if temporary.version.is_current() {
             send(target, &inputs)
         } else {
-            Err("Буфер изменился до вставки. Фраза доступна в трее.")
+            Err("Clipboard changed. Copy from the tray menu.")
         };
         finish(sent, temporary.restore())
     }
@@ -665,7 +665,7 @@ mod imp {
         if pb.writeObjects(&arr) {
             Ok(())
         } else {
-            Err("Не удалось восстановить содержимое буфера обмена".into())
+            Err("Could not restore the clipboard".into())
         }
     }
 
@@ -676,7 +676,7 @@ mod imp {
         if pb.setString_forType(&ns, unsafe { NSPasteboardTypeString }) {
             Ok(())
         } else {
-            Err("Не удалось скопировать текст в буфер обмена".into())
+            Err("Could not copy text to the clipboard".into())
         }
     }
 
@@ -771,7 +771,7 @@ mod imp {
         let items = NSArray::from_slice(&item_ref);
         if !pb.writeObjects(&items) {
             let _ = restore_pasteboard(&pb, &previous);
-            return Err("Не удалось записать текст в буфер обмена.".into());
+            return Err("Could not copy text to the clipboard.".into());
         }
         let sequence = pb.changeCount();
 

@@ -30,7 +30,7 @@ pub fn sync_autostart(enabled: bool) -> io::Result<()> {
         );
         if status.is_err() {
             return Err(io::Error::other(format!(
-                "Не удалось открыть ключ реестра автозапуска: {status:?}"
+                "Could not open the startup registry key: {status:?}"
             )));
         }
 
@@ -51,7 +51,7 @@ pub fn sync_autostart(enabled: bool) -> io::Result<()> {
             );
             if set_st.is_err() {
                 Err(io::Error::other(format!(
-                    "Ошибка записи значения автозапуска: {set_st:?}"
+                    "Could not enable startup: {set_st:?}"
                 )))
             } else {
                 Ok(())
@@ -63,7 +63,7 @@ pub fn sync_autostart(enabled: bool) -> io::Result<()> {
                 Ok(())
             } else {
                 Err(io::Error::other(format!(
-                    "Ошибка удаления значения автозапуска: {del_st:?}"
+                    "Could not disable startup: {del_st:?}"
                 )))
             }
         };

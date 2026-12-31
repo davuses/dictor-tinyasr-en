@@ -1,8 +1,8 @@
 <div align="center">
 
 <p>
-  <a href="README.md">Русский</a> ·
-  <a href="README.en.md">English</a> ·
+  <a href="README.ru.md">Русский</a> ·
+  <a href="README.md">English</a> ·
   <strong>Українська</strong> ·
   <a href="README.es.md">Español</a> ·
   <a href="README.zh-CN.md">中文</a>
@@ -96,13 +96,13 @@
 
 ## Завантаження і запуск
 
-- **Windows 10/11 x64:** [`dictor.exe`](https://github.com/sefga/dictor-tinyasr/releases/latest/download/dictor.exe) (або [`dist/dictor.exe`](dist/dictor.exe)) — запускається без встановлення; дані у `%APPDATA%\TinyASR Desktop`.
+- **Windows 10/11 x64:** [`dictor.exe`](https://github.com/sefga/dictor-tinyasr/releases/latest/download/dictor.exe) (або [`dist/dictor.exe`](https://github.com/sefga/dictor-tinyasr/releases/latest/download/dictor.exe)) — запускається без встановлення; дані у `%APPDATA%\TinyASR Desktop`.
 - **macOS (Apple Silicon):** [`Dictor-macos-arm64.dmg`](https://github.com/sefga/dictor-tinyasr/releases/latest/download/Dictor-macos-arm64.dmg) / [`ZIP`](https://github.com/sefga/dictor-tinyasr/releases/latest/download/Dictor-macos-arm64.zip). Через `ad-hoc` підпис при першому запуску використайте **Системні параметри → Приватність і безпека → Відкрити все одно** або:
   ```bash
   xattr -dr com.apple.quarantine /Applications/Dictor.app
   ```
   Надайте дозволи **Мікрофон** та **Спеціальні можливості** (*Accessibility*).
-- **Linux x86_64:** перевірте [`SHA256SUMS.txt`](https://github.com/sefga/dictor-tinyasr/releases/latest/download/SHA256SUMS.txt); подробиці щодо `.deb`, `AppImage`, `.tar.gz` та прав `uaccess` на Wayland — у [російській](README.md#скачать-и-запустить) або [англійській](README.en.md#download--run) версіях.
+- **Linux x86_64:** перевірте [`SHA256SUMS.txt`](https://github.com/sefga/dictor-tinyasr/releases/latest/download/SHA256SUMS.txt); подробиці щодо `.deb`, `AppImage`, `.tar.gz` та прав `uaccess` на Wayland — у [російській](README.ru.md#скачать-и-запустить) або [англійській](README.md#download--run) версіях.
 
 ---
 
@@ -126,7 +126,7 @@
 
 ## Стек
 
-**Rust** (Win32/Direct2D · AppKit · GTK4) · [`tinyasr`](https://github.com/dkaraush/tinyasr) (`en-ru-uk`, Zipformer2, `int4`) · **Silero VAD** · `cpal` (WASAPI / CoreAudio / ALSA) · **Symphonia** + `symphonia-opus`. Повні інструкції зі збірки: [README.md](README.md#локальная-сборка-из-исходников) · [README.en.md](README.en.md#build-from-source).
+**Rust** (Win32/Direct2D · AppKit · GTK4) · [`tinyasr`](https://github.com/dkaraush/tinyasr) (`en-ru-uk`, Zipformer2, `int4`) · **Silero VAD** · `cpal` (WASAPI / CoreAudio / ALSA) · **Symphonia** + `symphonia-opus`. Повні інструкції зі збірки: [README.ru.md](README.ru.md#локальная-сборка-из-исходников) · [README.md](README.md#build-from-source).
 
 ## Подяка, учасники та ліцензія
 

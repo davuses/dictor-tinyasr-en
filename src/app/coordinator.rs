@@ -133,7 +133,7 @@ pub fn run_application(
     #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
     {
         let _ = (engine, instance_guard);
-        Err("Платформа не поддерживается".into())
+        Err("Unsupported platform".into())
     }
 }
 
@@ -429,7 +429,7 @@ impl AppCoordinator {
     pub(crate) fn on_startup(&mut self) {
         if self.recovered_draft {
             self.show_status(OverlayPhase::Notice(
-                "Черновик восстановлен в истории меню.".into(),
+                "Draft restored to recent phrases.".into(),
             ));
         }
         #[cfg(target_os = "macos")]
@@ -707,7 +707,7 @@ impl AppCoordinator {
                 "audio",
                 "Hands-free capture reached the 15 minute limit",
             );
-            self.session_status = Some(OverlayPhase::Notice("15 минут записи сохранены.".into()));
+            self.session_status = Some(OverlayPhase::Notice("Saved 15 minutes of audio.".into()));
             self.stop_capture(self.original_target(), false);
             chime::play_stop(self.config.sound_cues);
         }
@@ -891,7 +891,7 @@ impl AppCoordinator {
                 .as_ref()
                 .is_some_and(|recording| recording.has_audio())
             {
-                warning.push_str(" Принятый звук сохранён в папке записей.");
+                warning.push_str(" Audio saved in the recordings folder.");
             }
             self.session_status = Some(OverlayPhase::Error(warning));
         }
@@ -934,13 +934,13 @@ impl AppCoordinator {
                 self.begin_asr(recording);
                 self.overlay_model.live_text.clear();
                 self.session_status = Some(OverlayPhase::Notice(
-                    "Запись распознана. Текст доступен в папке записей.".into(),
+                    "Transcription complete. Find the text in the recordings folder.".into(),
                 ));
                 self.begin_finalization(None);
             }
-            Ok(None) => self.show_status(OverlayPhase::Notice("Нет незавершённых записей".into())),
+            Ok(None) => self.show_status(OverlayPhase::Notice("No unfinished recordings".into())),
             Err(error) => self.show_status(OverlayPhase::Error(format!(
-                "Не удалось открыть сохранённую запись: {error}"
+                "Could not open the recording: {error}"
             ))),
         }
     }
@@ -976,7 +976,7 @@ impl AppCoordinator {
                     };
                     if result.0 as isize <= 32 {
                         self.show_status(OverlayPhase::Error(
-                            "Не удалось открыть папку записей".into(),
+                            "Could not open the recordings folder".into(),
                         ));
                     }
                 }
@@ -984,7 +984,7 @@ impl AppCoordinator {
                 {
                     if std::process::Command::new("open").arg(&folder).spawn().is_err() {
                         self.show_status(OverlayPhase::Error(
-                            "Не удалось открыть папку записей".into(),
+                            "Could not open the recordings folder".into(),
                         ));
                     }
                 }
@@ -992,7 +992,7 @@ impl AppCoordinator {
                 {
                     if std::process::Command::new("xdg-open").arg(&folder).spawn().is_err() {
                         self.show_status(OverlayPhase::Error(
-                            "Не удалось открыть папку записей".into(),
+                            "Could not open the recordings folder".into(),
                         ));
                     }
                 }
@@ -1036,7 +1036,7 @@ impl AppCoordinator {
                 });
                 if !transcript_saved && !text.trim().is_empty() {
                     self.session_status = Some(OverlayPhase::Error(
-                        "Не удалось записать TXT. WAV можно распознать повторно.".into(),
+                        "Could not save the text. You can transcribe the WAV again.".into(),
                     ));
                     log_event(
                         LogLevel::Error,
@@ -1047,7 +1047,7 @@ impl AppCoordinator {
                 if text.trim().is_empty() {
                     if matches!(self.session_status, Some(OverlayPhase::Notice(_))) {
                         self.session_status = Some(OverlayPhase::Notice(
-                            "В записи нет распознанной речи".into(),
+                            "No speech detected".into(),
                         ));
                     }
                     self.end_session();
@@ -1058,7 +1058,7 @@ impl AppCoordinator {
                 #[cfg(target_os = "linux")]
                 {
                     self.last_dictated_text = Some(text.clone());
-                    self.settings.set_last_result_notice(Some("Последнюю фразу можно скопировать вручную."));
+                    self.settings.set_last_result_notice(Some("You can copy the last phrase manually."));
                 }
                 let history_saved =
                     !self.config.persist_history || self.history.save_default_location().is_ok();
@@ -1101,7 +1101,7 @@ impl AppCoordinator {
                         self.on_paste_finished(
                             session_id,
                             PasteOutcome::Failed(
-                                "Не удалось запустить вставку. Фраза доступна в трее.".into(),
+                                "Paste failed. Copy the phrase from the tray menu.".into(),
                             ),
                         );
                     }
@@ -1110,7 +1110,7 @@ impl AppCoordinator {
             AsrUiEvent::Failed { session_id, error } if session_id == self.active_session_id => {
                 self.asr_failed = true;
                 let status =
-                    OverlayPhase::Error(format!("{error}. Звук доступен в папке записей."));
+                    OverlayPhase::Error(format!("{error}. Audio is in the recordings folder."));
                 self.session_status = Some(status.clone());
                 if self.active_audio.is_none() {
                     self.end_session();
@@ -1141,7 +1141,7 @@ impl AppCoordinator {
                 #[cfg(target_os = "linux")]
                 {
                     self.settings.set_last_result_notice(Some(
-                        "Не удалось скопировать фразу автоматически — используйте кнопку ниже.",
+                        "Could not copy the phrase. Use the button below.",
                     ));
                     self.settings.show(&self.config);
                 }
@@ -1153,24 +1153,24 @@ impl AppCoordinator {
                 self.session_status.get_or_insert(OverlayPhase::Notice(msg));
                 #[cfg(target_os = "linux")]
                 self.settings.set_last_result_notice(Some(
-                    "Скопировано — вставьте вручную. Прежний буфер не восстановлен.",
+                    "Copied. Paste manually. Previous clipboard contents were lost.",
                 ));
             }
             PasteOutcome::SentRestoreFailed => {
                 self.session_status = Some(OverlayPhase::Notice(
-                    "Ввод отправлен. Не удалось восстановить буфер обмена.".into(),
+                    "Input sent. Could not restore the clipboard.".into(),
                 ));
             }
             PasteOutcome::PastedRestored => {
                 #[cfg(target_os = "linux")]
                 self.settings.set_last_result_notice(Some(
-                    "Команда вставки отправлена.",
+                    "Paste command sent.",
                 ));
             }
             PasteOutcome::SentWithoutClipboard | PasteOutcome::SentClipboardChanged => {
                 #[cfg(target_os = "linux")]
                 self.settings.set_last_result_notice(Some(
-                    "Команда вставки отправлена. Буфер не восстановлен, новые данные не изменены.",
+                    "Paste sent. New clipboard contents left intact.",
                 ));
             }
             PasteOutcome::EmptySkipped => {}
@@ -1249,7 +1249,7 @@ impl AppCoordinator {
 
                 if autostart_changed && let Err(error) = sync_autostart(self.config.autostart) {
                     self.show_status(OverlayPhase::Error(format!(
-                        "Не удалось настроить автозапуск. {error}"
+                        "Could not configure startup. {error}"
                     )));
                 }
                 if device_changed && self.mic_test_audio.is_some() {
@@ -1329,10 +1329,10 @@ impl AppCoordinator {
                 if let Some(last) = self.last_dictated_text.as_deref() {
                     match crate::ui::linux::copy_from_window(last) {
                         Ok(()) => self.settings.set_last_result_notice(Some(
-                            "Последняя фраза скопирована. Прежний буфер не восстановлен.",
+                            "Last phrase copied. Previous clipboard contents were lost.",
                         )),
                         Err(err) => self.settings.set_last_result_notice(Some(&format!(
-                            "Не удалось скопировать: {err}"
+                            "Copy failed: {err}"
                         ))),
                     }
                 }
@@ -1356,15 +1356,15 @@ impl AppCoordinator {
             ImportAction::Cancel => {
                 if let Some(flag) = &self.import_cancel {
                     flag.store(true, Ordering::Release);
-                    self.import.report("Отмена распознавания…");
+                    self.import.report("Canceling transcription…");
                 }
             }
             ImportAction::Copy => match self.import.copy() {
-                Ok(()) => self.import.report("Текст скопирован."),
+                Ok(()) => self.import.report("Text copied."),
                 Err(error) => self.import.report(&error),
             },
             ImportAction::Save => match self.import.save() {
-                Ok(true) => self.import.report("Текст сохранён в TXT."),
+                Ok(true) => self.import.report("Saved as a text file."),
                 Ok(false) => {}
                 Err(error) => self.import.report(&error),
             },
@@ -1376,7 +1376,7 @@ impl AppCoordinator {
     fn start_file_import(&mut self, path: PathBuf) {
         if self.import_cancel.is_some() {
             self.import.report(
-                "Файл уже обрабатывается. Дождитесь результата или отмените распознавание.",
+                "A file is already being processed. Wait or cancel transcription.",
             );
             return;
         }
@@ -1389,7 +1389,7 @@ impl AppCoordinator {
             .file_name()
             .unwrap_or(path.as_os_str())
             .to_string_lossy();
-        self.import.report(&format!("Распознаю {name}…"));
+        self.import.report(&format!("Transcribing {name}…"));
         self.asr.send(AsrCommand::TranscribeFile {
             path,
             language: self.import.language(),

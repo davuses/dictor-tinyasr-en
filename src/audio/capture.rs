@@ -74,17 +74,17 @@ impl CaptureOutcome {
     pub fn warning(&self) -> Option<String> {
         let mut warnings = Vec::new();
         if let Some(error) = &self.failure {
-            warnings.push(format!("Запись прервалась. {error}"));
+            warnings.push(format!("Recording interrupted. {error}"));
         }
         if self.xruns > 0 {
             warnings.push(format!(
-                "Сбоев аудиоустройства: {}. Возможны пропуски.",
+                "Audio device errors: {}. Audio may have gaps.",
                 self.xruns
             ));
         }
         if self.lost_frames > 0 {
             warnings.push(format!(
-                "Буфер записи переполнился. Пропущено кадров: {}.",
+                "Recording buffer full. Frames dropped: {}.",
                 self.lost_frames
             ));
         }
@@ -151,7 +151,7 @@ impl AudioCaptureHandle {
                 }
                 let _ = finished.send(outcome);
             })
-            .map_err(|error| format!("Не удалось создать поток захвата: {error}"))?;
+            .map_err(|error| format!("Could not start the capture thread: {error}"))?;
         Ok(Self {
             stop: Some(stop),
             join: Some(join),
@@ -173,7 +173,7 @@ impl AudioCaptureHandle {
             Ok(outcome) => Some(outcome),
             Err(TryRecvError::Empty) => None,
             Err(TryRecvError::Disconnected) => Some(CaptureOutcome {
-                failure: Some("Поток записи завершился неожиданно".into()),
+                failure: Some("Recording stopped unexpectedly".into()),
                 xruns: self.status.xruns.load(Ordering::Relaxed),
                 lost_frames: self.status.lost_frames.load(Ordering::Relaxed),
             }),
@@ -213,15 +213,15 @@ fn run_capture(
         .and_then(|id| host.device_by_id(&id));
     let device = preferred
         .or_else(|| host.default_input_device())
-        .ok_or("Микрофон не найден")?;
+        .ok_or("No microphone found")?;
     let supported = device
         .default_input_config()
-        .map_err(|error| format!("Ошибка конфигурации микрофона: {error}"))?;
+        .map_err(|error| format!("Microphone setup failed: {error}"))?;
     let format = supported.sample_format();
     let mut config = supported.config();
     let rate = config.sample_rate;
     if rate == 0 || config.channels == 0 {
-        return Err("Микрофон сообщил неверный формат потока".into());
+        return Err("Invalid microphone stream format".into());
     }
     let frames_per_packet = (rate / 50).clamp(1, 8192) as usize;
     config.buffer_size = BufferSize::Fixed(rate / 8);
@@ -236,19 +236,19 @@ fn run_capture(
             config.buffer_size = BufferSize::Default;
             open_stream(&device, config, format, frames_per_packet, status)
         })
-        .map_err(|error| format!("Не удалось открыть микрофон: {error}"))?;
+        .map_err(|error| format!("Could not open the microphone: {error}"))?;
 
     let mut writer = recording
         .map(RecordingWriter::create)
         .transpose()
-        .map_err(|error| format!("Не удалось создать аудиозапись: {error}"))?;
+        .map_err(|error| format!("Could not create the recording: {error}"))?;
     let mut resampler = Resampler16k::new(rate);
     let mut consume = |packet: &[f32]| -> Result<(), String> {
         let (samples, level) = resampler.push(packet, 1);
         if let Some(writer) = writer.as_mut() {
             writer
                 .append(&samples)
-                .map_err(|error| format!("Ошибка записи WAV: {error}"))?;
+                .map_err(|error| format!("Could not write WAV data: {error}"))?;
         }
         status.level.store(level.to_bits(), Ordering::Relaxed);
         if !samples.is_empty() {
@@ -264,19 +264,19 @@ fn run_capture(
     } else {
         stream
             .play()
-            .map_err(|error| format!("Не удалось начать запись: {error}"))
+            .map_err(|error| format!("Could not start recording: {error}"))
     };
     if !already_stopped && result.is_ok() {
         loop {
             select_biased! {
                 recv(stop) -> _ => break,
                 recv(packets.errors) -> error => {
-                    result = Err(error.map_or_else(|_| "Поток микрофона завершился".into(), |error| error.to_string()));
+                    result = Err(error.map_or_else(|_| "Microphone stream ended".into(), |error| error.to_string()));
                     break;
                 }
                 recv(packets.ready) -> packet => {
                     let Ok(packet) = packet else {
-                        result = Err("Микрофон перестал передавать звук".into());
+                        result = Err("Microphone stopped sending audio".into());
                         break;
                     };
                     let written = consume(&packet);
@@ -305,12 +305,12 @@ fn run_capture(
         && let Some(writer) = writer.as_mut()
         && let Err(error) = writer.append(&resampler.finish())
     {
-        result = Err(format!("Ошибка записи WAV: {error}"));
+        result = Err(format!("Could not write WAV data: {error}"));
     }
     if let Some(writer) = writer
         && let Err(error) = writer.finish()
     {
-        result = Err(format!("Не удалось завершить запись WAV: {error}"));
+        result = Err(format!("Could not finalize the WAV file: {error}"));
     }
     result
 }

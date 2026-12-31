@@ -12,7 +12,7 @@ use crossbeam_channel::{Sender, unbounded};
 use crate::storage::logger::{LogLevel, log_event};
 use crate::storage::paths;
 
-pub const REPO_URL: &str = "https://github.com/sefga/dictor-tinyasr";
+pub const REPO_URL: &str = "https://github.com/davuses/dictor-tinyasr-en";
 pub const CHECK_INTERVAL_MS: u64 = 24 * 60 * 60 * 1000;
 
 /// Тройка стабильной семантической версии `MAJOR.MINOR.PATCH`.
@@ -191,15 +191,12 @@ pub fn parse_semver(raw: &str) -> Option<SemVer> {
 
 /// Извлекает тег `vX.Y.Z` и `SemVer` из URL редиректа GitHub Releases (`/releases/tag/vX.Y.Z`).
 pub fn parse_release_tag_from_url(url: &str) -> Option<(String, SemVer)> {
-    let clean = url
+    let tag = url
+        .strip_prefix(REPO_URL)?
+        .strip_prefix("/releases/tag/")?
         .split(['?', '#'])
-        .next()
-        .unwrap_or(url)
-        .trim()
+        .next()?
         .trim_end_matches('/');
-    let marker = "/releases/tag/";
-    let idx = clean.find(marker)?;
-    let tag = &clean[idx + marker.len()..];
     if tag.is_empty() || tag.contains('/') {
         return None;
     }
@@ -361,17 +358,17 @@ impl UpdateStatus {
     pub fn tray_menu_label(&self) -> Option<String> {
         match self {
             UpdateStatus::Available(target) => {
-                Some(format!("Доступно обновление {} — Обновить", target.tag))
+                Some(format!("Update to {}", target.tag))
             }
             UpdateStatus::Downloading { version, .. } => match self.download_percent() {
-                Some(pct) => Some(format!("Загрузка обновления v{version} ({pct}%)…")),
-                None => Some(format!("Загрузка обновления v{version}…")),
+                Some(pct) => Some(format!("Downloading update v{version} ({pct}%)…")),
+                None => Some(format!("Downloading update v{version}…")),
             },
             UpdateStatus::WaitingForIdle(target) => Some(format!(
-                "Обновление {} готово — ожидание простоя…",
+                "Update {} ready — waiting for idle…",
                 target.tag
             )),
-            UpdateStatus::Applying { version } => Some(format!("Установка обновления v{version}…")),
+            UpdateStatus::Applying { version } => Some(format!("Installing update v{version}…")),
             _ => None,
         }
     }
@@ -379,13 +376,13 @@ impl UpdateStatus {
     pub fn settings_status_text(&self) -> String {
         let cur = current_version();
         match self {
-            UpdateStatus::Idle => format!("Версия v{cur}"),
-            UpdateStatus::Checking { .. } => format!("Версия v{cur} — проверка обновлений…"),
+            UpdateStatus::Idle => format!("Version v{cur}"),
+            UpdateStatus::Checking { .. } => format!("v{cur} — Checking for updates…"),
             UpdateStatus::UpToDate { current_version } => {
-                format!("Установлена последняя версия v{current_version}")
+                format!("v{current_version} is up to date")
             }
             UpdateStatus::Available(target) => {
-                format!("Версия v{cur} — доступно обновление {}", target.tag)
+                format!("v{cur} — Update {} available", target.tag)
             }
             UpdateStatus::Downloading {
                 version,
@@ -397,23 +394,23 @@ impl UpdateStatus {
                     Some(total) if *total > 0 => {
                         let pct = (received_bytes.saturating_mul(100) / *total).min(100);
                         let tot_mb = *total as f64 / (1024.0 * 1024.0);
-                        format!("Загрузка v{version}: {pct}% ({rx_mb:.1} / {tot_mb:.1} МиБ)")
+                        format!("v{version} • {pct}% ({rx_mb:.1}/{tot_mb:.1} MiB)")
                     }
-                    _ => format!("Загрузка v{version}: {rx_mb:.1} МиБ…"),
+                    _ => format!("Downloading v{version}: {rx_mb:.1} MiB…"),
                 }
             }
             UpdateStatus::WaitingForIdle(target) => format!(
-                "Обновление {} скачано — ожидание завершения диктовки/импорта…",
+                "{} ready — waiting for idle…",
                 target.tag
             ),
             UpdateStatus::Applying { version } => {
-                format!("Применение обновления v{version} и перезапуск…")
+                format!("Installing v{version} and restarting…")
             }
             UpdateStatus::SavedToDownloads { version, path } => format!(
-                "v{version} сохранена в Загрузки: {}",
-                path.file_name().and_then(|n| n.to_str()).unwrap_or("файл")
+                "Saved v{version} to Downloads: {}",
+                path.file_name().and_then(|n| n.to_str()).unwrap_or("file")
             ),
-            UpdateStatus::Error { message, .. } => format!("Ошибка: {message}"),
+            UpdateStatus::Error { message, .. } => format!("Error: {message}"),
         }
     }
 }
@@ -451,7 +448,7 @@ fn next_arg_value(args: &[String], idx: &mut usize, flag: &str) -> Result<String
     *idx += 1;
     args.get(*idx)
         .cloned()
-        .ok_or_else(|| format!("Отсутствует значение для аргумента {flag}"))
+        .ok_or_else(|| format!("Missing value for {flag}"))
 }
 
 /// Разбирает служебные флаги обновления из `std::env::args()`.
@@ -462,7 +459,7 @@ pub fn parse_cli_mode(args: &[String]) -> Result<UpdateCliMode, String> {
         return Ok(UpdateCliMode::Normal);
     }
     if has_apply && has_cleanup {
-        return Err("Несовместимые флаги обновления".into());
+        return Err("Conflicting update options".into());
     }
 
     if has_apply {
@@ -484,7 +481,7 @@ pub fn parse_cli_mode(args: &[String]) -> Result<UpdateCliMode, String> {
                     let raw = next_arg_value(args, &mut i, "--pid")?;
                     pid = Some(
                         raw.parse::<u32>()
-                            .map_err(|_| format!("Некорректный --pid: {raw}"))?,
+                            .map_err(|_| format!("Invalid --pid: {raw}"))?,
                     );
                 }
                 "--target" => {
@@ -503,10 +500,10 @@ pub fn parse_cli_mode(args: &[String]) -> Result<UpdateCliMode, String> {
         }
 
         return Ok(UpdateCliMode::ApplyUpdate(ApplyArgs {
-            pid: pid.ok_or("Не указан --pid")?,
-            target: target.ok_or("Не указан --target")?,
-            staged: staged.ok_or("Не указан --staged")?,
-            staging_dir: staging_dir.ok_or("Не указан --staging")?,
+            pid: pid.ok_or("Missing --pid")?,
+            target: target.ok_or("Missing --target")?,
+            staged: staged.ok_or("Missing --staged")?,
+            staging_dir: staging_dir.ok_or("Missing --staging")?,
             elevated,
             autostart_enabled,
             version_tag,
@@ -526,7 +523,7 @@ pub fn parse_cli_mode(args: &[String]) -> Result<UpdateCliMode, String> {
                 let raw = next_arg_value(args, &mut i, "--helper-pid")?;
                 helper_pid = Some(
                     raw.parse::<u32>()
-                        .map_err(|_| format!("Некорректный --helper-pid: {raw}"))?,
+                        .map_err(|_| format!("Invalid --helper-pid: {raw}"))?,
                 );
             }
             "--bak" => bak_path = Some(PathBuf::from(next_arg_value(args, &mut i, "--bak")?)),
@@ -542,9 +539,9 @@ pub fn parse_cli_mode(args: &[String]) -> Result<UpdateCliMode, String> {
     }
 
     Ok(UpdateCliMode::CleanupUpdate(CleanupArgs {
-        helper_pid: helper_pid.ok_or("Не указан --helper-pid")?,
-        bak_path: bak_path.ok_or("Не указан --bak")?,
-        staging_dir: staging_dir.ok_or("Не указан --staging")?,
+        helper_pid: helper_pid.ok_or("Missing --helper-pid")?,
+        bak_path: bak_path.ok_or("Missing --bak")?,
+        staging_dir: staging_dir.ok_or("Missing --staging")?,
         updated_version,
     }))
 }
@@ -747,7 +744,7 @@ mod tests {
     #[test]
     fn parses_tag_from_github_redirect_url() {
         let parsed = parse_release_tag_from_url(
-            "https://github.com/sefga/dictor-tinyasr/releases/tag/v0.3.1/?ref=1#top",
+            "https://github.com/davuses/dictor-tinyasr-en/releases/tag/v0.3.1/?ref=1#top",
         );
         assert_eq!(
             parsed,
@@ -762,12 +759,12 @@ mod tests {
         );
         assert!(
             parse_release_tag_from_url(
-                "https://github.com/sefga/dictor-tinyasr/releases/tag/v0.4.0-rc1"
+                "https://github.com/davuses/dictor-tinyasr-en/releases/tag/v0.4.0-rc1"
             )
             .is_none()
         );
         assert!(
-            parse_release_tag_from_url("https://github.com/sefga/dictor-tinyasr/releases")
+            parse_release_tag_from_url("https://github.com/davuses/dictor-tinyasr-en/releases")
                 .is_none()
         );
     }

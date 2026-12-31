@@ -285,7 +285,7 @@ impl CanvasResources {
                             trim: bool|
              -> Result<IDWriteTextFormat, String> {
                 let face = wide_null("Segoe UI");
-                let locale = wide_null("ru-RU");
+                let locale = wide_null("en-US");
                 let fmt = dwrite
                     .CreateTextFormat(
                         PCWSTR(face.as_ptr()),
@@ -552,7 +552,7 @@ pub fn draw_keycaps(
         }
         draw_text(
             rt,
-            "Нажмите клавиши…",
+            "Press keys…",
             &res.fmt_keycap,
             pill,
             palette.accent,

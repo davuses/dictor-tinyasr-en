@@ -44,7 +44,7 @@ mod imp {
         let name = wide_null("Local\\TinyASRDesktopSingleInstance");
         unsafe {
             let handle = CreateMutexW(None, false, PCWSTR(name.as_ptr()))
-                .map_err(|error| format!("Не удалось проверить запуск Диктора. {error}"))?;
+                .map_err(|error| format!("Could not check whether Dictor is running. {error}"))?;
 
             if GetLastError() == ERROR_ALREADY_EXISTS {
                 let class_w = wide_null(CONTROLLER_WINDOW_CLASS);
@@ -124,9 +124,9 @@ mod imp {
     /// Проверяет, запущен ли уже экземпляр приложения; при наличии — просит его показать окно настроек.
     pub fn acquire_or_notify_existing() -> Result<InstanceCheck, String> {
         let dir = paths::app_data_dir()
-            .map_err(|e| format!("Не удалось определить каталог данных: {e}"))?;
+            .map_err(|e| format!("Could not locate the data folder: {e}"))?;
         fs::create_dir_all(&dir)
-            .map_err(|e| format!("Не удалось создать каталог данных: {e}"))?;
+            .map_err(|e| format!("Could not create the data folder: {e}"))?;
 
         let lock_path = dir.join("dictor.lock");
         let sock_path = dir.join("dictor.sock");
@@ -137,7 +137,7 @@ mod imp {
             .write(true)
             .truncate(false)
             .open(&lock_path)
-            .map_err(|e| format!("Не удалось открыть lock-файл: {e}"))?;
+            .map_err(|e| format!("Could not open the lock file: {e}"))?;
 
         let rc = unsafe { libc::flock(lock_file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
         if rc != 0 {
@@ -149,7 +149,7 @@ mod imp {
                 }
                 return Ok(InstanceCheck::AlreadyRunning);
             }
-            return Err(format!("Не удалось проверить запуск Диктора: {err}"));
+            return Err(format!("Could not check whether Dictor is running: {err}"));
         }
 
         let _ = fs::remove_file(&sock_path);
@@ -438,7 +438,7 @@ mod imp {
         spawn_if_absent: bool,
     ) -> Result<LinuxInstanceResult, String> {
         let dir = paths::app_data_dir()
-            .map_err(|e| format!("Не удалось определить каталог данных: {e}"))?;
+            .map_err(|e| format!("Could not locate the data folder: {e}"))?;
         let uid = current_euid();
         // Upgrade profiles created with the default 0755 umask, without following links.
         if let Ok(profile) = OpenOptions::new().read(true)
@@ -460,7 +460,7 @@ mod imp {
             .custom_flags(libc::O_NOFOLLOW)
             .mode(0o600)
             .open(&lock_path)
-            .map_err(|e| format!("Не удалось открыть lock-файл: {e}"))?;
+            .map_err(|e| format!("Could not open the lock file: {e}"))?;
 
         let rc = unsafe { libc::flock(lock_file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
         if rc != 0 {
@@ -469,7 +469,7 @@ mod imp {
                 let reply = send_ipc_with_retry(&sock_path, cmd, uid)?;
                 return Ok(LinuxInstanceResult::Replied(reply));
             }
-            return Err(format!("Не удалось проверить запуск Диктора: {err}"));
+            return Err(format!("Could not check whether Dictor is running: {err}"));
         }
 
         if !spawn_if_absent {
