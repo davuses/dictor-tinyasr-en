@@ -9,6 +9,7 @@ permissions:
 
 jobs:
   verify:
+    if: startsWith(github.event.release.tag_name, 'android-') || contains(join(github.event.release.assets.*.name, ','), '.apk')
     name: Verify APK signatures (v2+v3, pinned key)
     runs-on: ubuntu-latest
     steps:
