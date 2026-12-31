@@ -1,0 +1,37 @@
+name: Attach tested Windows build to draft
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Stable version tag with an existing draft
+        required: true
+      run_id:
+        description: Successful Windows release artifact run for that tag
+        required: true
+permissions:
+  actions: read
+  contents: write
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag }}
+      RUN_ID: ${{ inputs.run_id }}
+    steps:
+      - name: Verify source and draft
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          sha=$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID" | jq -e --arg sha "$sha" --arg tag "$TAG" '
+            .head_sha == $sha and .head_branch == $tag and
+            .path == ".github/workflows/release.yml" and
+            .conclusion == "success" and (.event == "push" or .event == "workflow_dispatch")'
+          test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
+      - name: Verify and attach the executable and its checksum
+        run: |
+          gh run download "$RUN_ID" -n dictor-windows-x64
+          sha256sum dictor.exe | diff - <(tr -d '\r' < SHA256SUMS.txt)
+          gh release upload "$TAG" dictor.exe SHA256SUMS.txt --clobber
