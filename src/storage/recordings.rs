@@ -46,6 +46,9 @@ impl Recording {
     }
 
     pub fn save_text(&self, text: &str) -> io::Result<()> {
+        if text.trim().is_empty() {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "Empty transcript"));
+        }
         paths::atomic_write(&self.path.with_extension("txt"), text.as_bytes())
     }
 
@@ -151,6 +154,15 @@ impl RecordingReader {
     }
 }
 
+// Older builds created a zero-byte .txt when recognition returned no words.
+fn has_transcript(audio: &Path) -> io::Result<bool> {
+    match fs::metadata(audio.with_extension("txt")) {
+        Ok(metadata) => Ok(metadata.len() > 0),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e),
+    }
+}
+
 pub fn latest_unfinished() -> io::Result<Option<Arc<Recording>>> {
     let dir = folder()?;
     fs::create_dir_all(&dir)?;
@@ -166,7 +178,7 @@ pub fn latest_unfinished() -> io::Result<Option<Arc<Recording>>> {
                 .file_name()
                 .to_string_lossy()
                 .starts_with("dictation-")
-            && !file.with_extension("txt").try_exists()?
+            && !has_transcript(&file)?
         {
             candidates.push(file);
         }
@@ -234,6 +246,21 @@ mod tests {
                 .join(format!("tinyasr-test-{}-{id}.wav", std::process::id())),
             data_bytes: AtomicU64::new(0),
         })
+    }
+
+    #[test]
+    fn empty_results_remain_recoverable_without_overwriting_text() {
+        let recording = create_recording();
+        let txt = recording.path().with_extension("txt");
+        assert!(recording.save_text("").is_err());
+        assert!(!txt.exists());
+        fs::write(&txt, "").unwrap();
+        assert!(!has_transcript(recording.path()).unwrap());
+        recording.save_text("Recovered").unwrap();
+        assert!(recording.save_text("  ").is_err());
+        assert!(has_transcript(recording.path()).unwrap());
+        assert_eq!(fs::read_to_string(&txt).unwrap(), "Recovered");
+        fs::remove_file(txt).unwrap();
     }
 
     #[test]

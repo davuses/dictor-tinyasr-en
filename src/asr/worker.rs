@@ -219,6 +219,7 @@ impl Drop for AsrWorkerHandle {
 struct ActiveSession<'m> {
     id: u64,
     session: Session<'m>,
+    retry: ShortRetry,
     committed: String,
     has_committed: bool,
     draft_path: Option<PathBuf>,
@@ -295,6 +296,7 @@ impl<'m> ActiveSession<'m> {
         let Some(samples) = self.reader.read(&self.recording)? else {
             return Ok(None);
         };
+        self.retry.push(&samples);
         let events = self.session.push(&samples);
         Ok(Some(self.apply_events(events)))
     }
@@ -310,6 +312,78 @@ impl<'m> ActiveSession<'m> {
             session_id: self.id,
             error: message,
         });
+    }
+}
+
+// Keep only short utterances. Never retry a prefix of a longer recording.
+pub(super) struct ShortRetry {
+    language: LanguageMode,
+    pcm: Option<Vec<f32>>,
+}
+
+impl ShortRetry {
+    const LIMIT: usize = 8 * 16_000;
+
+    pub(super) fn new(language: LanguageMode) -> Self {
+        Self { language, pcm: Some(Vec::new()) }
+    }
+
+    pub(super) fn push(&mut self, samples: &[f32]) {
+        if let Some(pcm) = &mut self.pcm {
+            if samples.len() > Self::LIMIT - pcm.len() {
+                self.pcm = None;
+            } else {
+                pcm.extend_from_slice(samples);
+            }
+        }
+    }
+
+    pub(super) fn decode(
+        &self,
+        models: &Models,
+        low_cpu: bool,
+        cancel: &AtomicBool,
+    ) -> Option<(String, String)> {
+        let pcm = self.pcm.as_deref()?;
+        if cancel.load(Ordering::Acquire)
+            || pcm.len() < 3200
+            || !pcm.iter().any(|x| x.abs() > 0.001)
+        {
+            return None;
+        }
+        // Auto starts in Russian. Try English separately on an empty result.
+        // Explicit language choices stay fixed, including Russian.
+        let language = match self.language {
+            LanguageMode::Auto => LanguageMode::En,
+            fixed => fixed,
+        };
+        let mut session = Session::new(models, language.tinyasr_langs(), Options {
+            start_lang: language.start_lang().to_owned(),
+            beam: 1,
+            low_cpu,
+            ..Options::default()
+        });
+        let mut text = String::new();
+        let mut has_words = false;
+        // Give the end-of-utterance detector a pause even on abrupt key release.
+        let pause = [0.0; 9600];
+        for chunk in pcm.chunks(1280).chain(pause.chunks(1280)) {
+            if cancel.load(Ordering::Acquire) {
+                return None;
+            }
+            for event in session.push(chunk) {
+                if let Event::Commit(words) = event {
+                    append_words(&mut text, &mut has_words, &words);
+                }
+            }
+        }
+        for event in session.finish() {
+            if let Event::Commit(words) = event {
+                append_words(&mut text, &mut has_words, &words);
+            }
+        }
+        (!text.trim().is_empty() && !cancel.load(Ordering::Acquire))
+            .then(|| (text, session.lang().to_owned()))
     }
 }
 
@@ -475,6 +549,7 @@ fn run_dictation_loop(
                 active = Some(ActiveSession {
                     id: session_id,
                     session,
+                    retry: ShortRetry::new(language_mode),
                     committed: String::new(),
                     has_committed: false,
                     draft_path,
@@ -516,6 +591,16 @@ fn run_dictation_loop(
                 }
                 let events = cur.session.finish();
                 cur.apply_events(events);
+                if cur.committed.trim().is_empty()
+                    && let Some((text, lang)) = cur.retry.decode(&models, low_cpu, &cur.cancel_flag)
+                {
+                    cur.committed = text;
+                    cur.last_lang = Some(lang);
+                }
+                if cur.cancel_flag.load(Ordering::Acquire) {
+                    emit(AsrUiEvent::Cancelled { session_id });
+                    continue;
+                }
                 cur.checkpoint_draft(true);
                 let final_text = cur.committed;
                 let lang = cur
@@ -551,6 +636,42 @@ fn run_dictation_loop(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn retry_discards_overlong_audio_instead_of_transcribing_a_prefix() {
+        let mut retry = ShortRetry::new(LanguageMode::Auto);
+        retry.push(&vec![0.1; ShortRetry::LIMIT]);
+        assert!(retry.pcm.is_some());
+        retry.push(&[0.2]);
+        retry.push(&[0.3]);
+        assert!(retry.pcm.is_none());
+    }
+
+    #[test]
+    fn retry_skips_silence_and_cancellation() {
+        let engine = AsrEngine::load_embedded().unwrap();
+        for (value, cancelled) in [(0.0, false), (0.1, true)] {
+            let mut retry = ShortRetry::new(LanguageMode::Auto);
+            retry.push(&[value; 8000]);
+            assert!(retry.decode(engine.models(), false, &AtomicBool::new(cancelled)).is_none());
+        }
+    }
+
+    #[test]
+    #[ignore = "requires a short English 16 kHz mono PCM fixture"]
+    fn empty_auto_result_can_retry_short_english_speech() {
+        let pcm = std::fs::read(std::env::var_os("TINYASR_TEST_PCM16").unwrap()).unwrap();
+        let expected = std::env::var("TINYASR_TEST_EXPECTED").unwrap();
+        let samples: Vec<_> = pcm.as_chunks::<2>().0.iter()
+            .map(|pair| f32::from(i16::from_le_bytes(*pair)) / 32768.0)
+            .collect();
+        let engine = AsrEngine::load_embedded().unwrap();
+        let mut retry = ShortRetry::new(LanguageMode::Auto);
+        retry.push(&samples);
+        let (text, lang) = retry.decode(engine.models(), false, &AtomicBool::new(false)).unwrap();
+        assert_eq!(lang, "en");
+        assert!(text.to_lowercase().contains(&expected.to_lowercase()));
+    }
 
     #[test]
     fn disconnected_import_channel_releases_busy_slot_and_reports_error() {

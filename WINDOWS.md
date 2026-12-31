@@ -35,3 +35,21 @@ Use a stable tag matching Cargo's version, such as `v0.4.1`. Publish
 `dictor.exe` and its matching `SHA256SUMS.txt` together in the fork's release.
 The updater accepts stable release URLs under the fork and checks the downloaded
 file against that release's checksum. Do not mix artifacts from separate builds.
+
+## Audio capture and empty transcripts in v0.4.2
+
+Windows can report a discontinuity before the first input packet. Dictor logs that
+first signal for diagnosis. A repeated signal, an interruption after input begins,
+dropped frames and device or disk failures still produce warnings.
+
+For dictation and imports up to eight seconds long, an empty first pass can
+trigger one offline retry with a short trailing pause and greedy decoding.
+Auto retries in English. A manually selected language stays fixed. The retry
+uses only final words from the model and leaves the original audio untouched.
+Silence can still yield no text.
+
+If a recording has no transcript, right-click the tray icon and select
+**Transcribe last unfinished recording**. This also finds older recordings with
+zero-byte transcripts. To retry a specific file, use **Open recordings folder**
+and drag the WAV into **Transcribe audio file…**. You can choose the spoken
+language explicitly before dropping the file.

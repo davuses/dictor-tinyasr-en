@@ -1031,10 +1031,22 @@ impl AppCoordinator {
                 let DictationState::Recognizing { paste_target } = self.state else {
                     return;
                 };
+                if text.trim().is_empty() {
+                    if !matches!(self.session_status, Some(OverlayPhase::Error(_))) {
+                        let message = if self.active_recording.as_ref().is_some_and(|r| r.has_audio()) {
+                            "No speech recognized. Retry the saved WAV from the tray."
+                        } else {
+                            "No audio captured. Check your microphone in Settings."
+                        };
+                        self.session_status = Some(OverlayPhase::Notice(message.into()));
+                    }
+                    self.end_session();
+                    return;
+                }
                 let transcript_saved = self.active_recording.as_ref().is_some_and(|recording| {
                     recording.has_audio() && recording.save_text(&text).is_ok()
                 });
-                if !transcript_saved && !text.trim().is_empty() {
+                if !transcript_saved {
                     self.session_status = Some(OverlayPhase::Error(
                         "Could not save the text. You can transcribe the WAV again.".into(),
                     ));
@@ -1043,15 +1055,6 @@ impl AppCoordinator {
                         "storage",
                         "Could not save final transcript",
                     );
-                }
-                if text.trim().is_empty() {
-                    if matches!(self.session_status, Some(OverlayPhase::Notice(_))) {
-                        self.session_status = Some(OverlayPhase::Notice(
-                            "No speech detected".into(),
-                        ));
-                    }
-                    self.end_session();
-                    return;
                 }
                 self.history.push_phrase(&text, language);
                 self.sync_tray_history();

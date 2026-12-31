@@ -59,6 +59,9 @@ pub struct AudioInputDeviceInfo {
 #[derive(Default)]
 struct CaptureStatus {
     started: AtomicBool,
+    // WASAPI can flag the first packet before the capture thread consumes it.
+    received_input: AtomicBool,
+    startup_xrun: AtomicBool,
     level: AtomicU32,
     xruns: AtomicU64,
     lost_frames: AtomicU64,
@@ -132,6 +135,9 @@ impl AudioCaptureHandle {
                     closed,
                     &thread_status,
                 );
+                if thread_status.startup_xrun.load(Ordering::Relaxed) {
+                    log_event(LogLevel::Info, "audio", "Discontinuity before first input packet");
+                }
                 let outcome = CaptureOutcome {
                     failure: result.err(),
                     xruns: thread_status.xruns.load(Ordering::Relaxed),
@@ -364,6 +370,9 @@ where
         config,
         move |data: &[T], _| {
             platform_priority::touch_callback_thread();
+            if !data.is_empty() {
+                input_status.received_input.store(true, Ordering::Relaxed);
+            }
             queue_samples(
                 data,
                 frames,
@@ -420,6 +429,14 @@ fn queue_samples<T>(
 fn report_stream_error(error: cpal::Error, status: &CaptureStatus, fatal: &Sender<cpal::Error>) {
     match error.kind() {
         ErrorKind::Xrun => {
+            // The first WASAPI buffer has no preceding audio to compare against.
+            // Suppress at most one pre-data flag, never a gap between packets.
+            if cfg!(target_os = "windows")
+                && !status.received_input.load(Ordering::Relaxed)
+                && !status.startup_xrun.swap(true, Ordering::Relaxed)
+            {
+                return;
+            }
             status.xruns.fetch_add(1, Ordering::Relaxed);
         }
         ErrorKind::DeviceChanged | ErrorKind::RealtimeDenied => {}
@@ -437,6 +454,7 @@ mod tests {
     fn xrun_is_not_a_fatal_stream_error() {
         let (tx, rx) = bounded(1);
         let status = CaptureStatus::default();
+        status.received_input.store(true, Ordering::Relaxed);
         for _ in 0..3 {
             report_stream_error(ErrorKind::Xrun.into(), &status, &tx);
         }
@@ -447,6 +465,19 @@ mod tests {
         );
         report_stream_error(ErrorKind::DeviceNotAvailable.into(), &status, &tx);
         assert_eq!(rx.try_recv().unwrap().kind(), ErrorKind::DeviceNotAvailable);
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn only_one_pre_data_discontinuity_is_ignored() {
+        let (tx, _rx) = bounded(1);
+        let status = CaptureStatus::default();
+        report_stream_error(ErrorKind::Xrun.into(), &status, &tx);
+        assert_eq!(status.xruns.load(Ordering::Relaxed), 0);
+        report_stream_error(ErrorKind::Xrun.into(), &status, &tx);
+        status.received_input.store(true, Ordering::Relaxed);
+        report_stream_error(ErrorKind::Xrun.into(), &status, &tx);
+        assert_eq!(status.xruns.load(Ordering::Relaxed), 2);
     }
 
     #[test]

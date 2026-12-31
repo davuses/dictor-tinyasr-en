@@ -12,7 +12,7 @@ use symphonia_opus::OpusDecoder;
 use tinyasr::{Event, Models};
 
 use super::formatting::append_words;
-use super::worker::speech_session;
+use super::worker::{ShortRetry, speech_session};
 use crate::audio::resample::Resampler16k;
 use crate::storage::config::LanguageMode;
 
@@ -58,6 +58,7 @@ pub(super) fn transcribe(
         .map_err(|error| format!("Unsupported audio codec: {error}"))?;
 
     let mut session = speech_session(models, language, low_cpu);
+    let mut retry = ShortRetry::new(language);
     let mut result = String::new();
     let mut has_words = false;
     let mut accept = |events: Vec<Event>| {
@@ -77,8 +78,15 @@ pub(super) fn transcribe(
         else {
             if let Some((_, resampler)) = &mut filter {
                 progress(99);
-                accept(session.push(&resampler.finish()));
+                let tail = resampler.finish();
+                retry.push(&tail);
+                accept(session.push(&tail));
                 accept(session.finish());
+            }
+            if result.trim().is_empty()
+                && let Some((text, _)) = retry.decode(models, low_cpu, cancel)
+            {
+                result = text;
             }
             return Ok((!cancel.load(Ordering::Acquire)).then_some(result));
         };
@@ -98,7 +106,9 @@ pub(super) fn transcribe(
             .is_some_and(|(previous, _)| *previous != rate)
             && let Some((_, mut previous)) = filter.take()
         {
-            accept(session.push(&previous.finish()));
+            let tail = previous.finish();
+            retry.push(&tail);
+            accept(session.push(&tail));
         }
         let (_, resampler) = filter.get_or_insert_with(|| (rate, Resampler16k::new(rate)));
         samples.clear();
@@ -113,6 +123,7 @@ pub(super) fn transcribe(
                 return Ok(None);
             }
             let (pcm, _) = resampler.push(chunk, channels);
+            retry.push(&pcm);
             accept(session.push(&pcm));
         }
 
