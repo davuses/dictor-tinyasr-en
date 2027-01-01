@@ -70,7 +70,7 @@ This English Windows edition is a fork of [sefga/Dictor](https://github.com/sefg
 | :--- | :--- |
 | **Offline Wispr Flow alternative** | Runs 100% locally on CPU — no cloud APIs, no subscriptions, no telemetry, no GPU required. |
 | **Hybrid hotkey** | Defaults: `Ctrl + Win` (Windows), `⌥ + ⌘` (macOS), `Ctrl + Super` (Linux). **Hybrid** (hold for Push-to-Talk, tap for hands-free up to 15 min), **Hold**, or **Toggle**; `Esc` cancels. Suppresses Start menu on Windows; uses `CGEventTap` on macOS, `XInput2` / optional `uaccess` (`evdev`/`uinput`) / CLI on Linux. |
-| **Languages & punctuation** | `Auto (RU + EN)` (default, lower CPU load), `RU`, or `EN`. The bundled `en-ru-uk` Zipformer2 model handles punctuation and capitalization; Silero VAD trims silence. |
+| **Languages & punctuation** | Windows uses English only for dictation and audio imports. The bundled `en-ru-uk` Zipformer2 model handles punctuation and capitalization; Silero VAD trims silence. |
 | **Works in any app** | Non-activating floating bar (`WS_EX_NOACTIVATE` / `NSWindowStyleMaskNonactivatingPanel`, optional `gtk4-layer-shell` on Linux). Layout-independent `Ctrl+V` / `Cmd+V` paste with clipboard backup & restore (text, images, files, HTML/RTF; `org.nspasteboard.TransientType` on macOS; manual `Ctrl+V` on Wayland). |
 | **Parallel file transcription** | Drag-and-drop offline import (`MP3, Opus, M4A (AAC-LC/ALAC), WAV, FLAC, AAC, Ogg Vorbis, AIFF, CAF, MP4, WebM, MKV`; AMR/WMA unsupported). Runs on a low-priority `tinyasr-import` thread sharing `Arc<Models>` so live dictation (`tinyasr-dictation`) stays responsive. Source files are read-only; output copies or saves as UTF-8 `.txt`. |
 | **Crash-safe & private** | Continuous 16 kHz WAV backup (`Recordings/`) with periodic header checkpoints for recovery, startup `draft.json` recovery, last 10 phrases in tray, and rotated `app.log` strictly without speech text or audio. |
@@ -141,7 +141,7 @@ Other open-source, local-first alternatives to cloud dictation services (Wispr F
 1. **`AsrCpuProfile`:** uses `threads = (logical_cores - 1).clamp(1, 4)` so at least 1 core stays free for OS/audio; enables `low_cpu = true` on `<= 4` logical cores while keeping full `beam = 4` finalization.
 2. **Zero-allocation audio callback:** raw packets move through a fixed pool of `PACKETS = 512` buffers under MMCSS `"Audio"` priority on Windows.
 3. **`Xrun`-resilient capture:** `ErrorKind::Xrun` events are logged without aborting dictation or losing speech.
-4. **Light default profile:** `Auto (RU + EN)` runs a 2-language decoder instead of 3 to reduce CPU load.
+4. **Windows recognition:** Only the English decoder runs, including after upgrades from Auto or RU.
 
 ---
 

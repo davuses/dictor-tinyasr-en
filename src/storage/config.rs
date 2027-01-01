@@ -72,7 +72,7 @@ impl Default for UserConfig {
             trigger_mode: TriggerMode::Hybrid,
             hold_threshold_ms: 300,
             input_device_id: None,
-            language_mode: LanguageMode::Auto,
+            language_mode: if cfg!(windows) { LanguageMode::En } else { LanguageMode::Auto },
             show_live_text: true,
             sound_cues: true,
             autostart: false,
@@ -85,6 +85,10 @@ impl Default for UserConfig {
 
 impl UserConfig {
     pub fn sanitized(mut self) -> Self {
+        #[cfg(windows)]
+        {
+            self.language_mode = LanguageMode::En;
+        }
         self.version = 1;
         self.hold_threshold_ms = self.hold_threshold_ms.clamp(150, 1000);
         self.hotkey = self.hotkey.normalized();
@@ -152,6 +156,16 @@ mod tests {
         assert_eq!(s.hold_threshold_ms, 150);
         assert_eq!(s.hotkey, HotkeyBinding::default());
         assert_eq!(s.trigger_mode, TriggerMode::Hybrid);
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn windows_always_uses_english() {
+        assert_eq!(UserConfig::default().language_mode, LanguageMode::En);
+        for language_mode in LanguageMode::all() {
+            let cfg = UserConfig { language_mode, ..Default::default() };
+            assert_eq!(cfg.sanitized().language_mode, LanguageMode::En);
+        }
     }
 
     #[test]

@@ -1,9 +1,9 @@
 # Windows English edition
 
 The Windows release is a portable x64 executable. Its embedded models, speech
-formatting, hotkeys, recording paths and stored language preferences come from
+formatting, hotkeys, recording paths and recording formats come from
 [upstream](https://github.com/sefga/dictor-tinyasr/tree/4293fbef9265ba089f2879d9b53a75e7f4cb4954).
-English UI labels do not force English recognition. Auto remains the default.
+Starting with v0.4.3, Windows always recognizes English, including on upgrades.
 
 ## Reviewing a localization change
 
@@ -25,8 +25,7 @@ python scripts/check-windows-english.py target/release/dictor.exe
 
 The binary check flags runs of four or more Cyrillic letters in UTF-8 and
 UTF-16LE. Short labels still require source review. Inspect Settings, the tray,
-the overlay and Transcribe audio at the target display scale. Test the language
-selector and long status text after changing a label.
+the overlay and Transcribe audio at the target display scale. Check the English label and long status text after changing a label.
 
 ## Publishing
 
@@ -44,12 +43,11 @@ dropped frames and device or disk failures still produce warnings.
 
 For dictation and imports up to eight seconds long, an empty first pass can
 trigger one offline retry with a short trailing pause and greedy decoding.
-Auto retries in English. A manually selected language stays fixed. The retry
+Windows now uses English for both passes. The retry
 uses only final words from the model and leaves the original audio untouched.
 Silence can still yield no text.
 
 If a recording has no transcript, right-click the tray icon and select
 **Transcribe last unfinished recording**. This also finds older recordings with
 zero-byte transcripts. To retry a specific file, use **Open recordings folder**
-and drag the WAV into **Transcribe audio file…**. You can choose the spoken
-language explicitly before dropping the file.
+and drag the WAV into **Transcribe audio file…**.

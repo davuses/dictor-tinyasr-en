@@ -34,9 +34,9 @@ use super::canvas::{
 use crate::audio::capture::{AudioInputDeviceInfo, list_input_devices};
 use crate::hotkey::binding::{HotkeyBinding, ModifierKey, TriggerMode, VK_ESCAPE, is_modifier_vk};
 use crate::hotkey::win32_hook::Win32KeyboardHook;
-use crate::storage::config::{LanguageMode, UserConfig};
+use crate::storage::config::UserConfig;
 use crate::ui::theme::{
-    SettingsLayoutMetrics, ThemePalette, hotkey_keycaps, language_segment_label, smooth_level,
+    SettingsLayoutMetrics, ThemePalette, hotkey_keycaps, smooth_level,
     trigger_mode_segment_label,
 };
 use crate::update::UpdateStatus;
@@ -64,7 +64,6 @@ pub enum SettingsAction {
 enum ControlId {
     HotkeyBtn,
     ModeSeg(usize),
-    LangSeg(usize),
     MicSelector,
     MicTestBtn,
     SwitchLive,
@@ -89,7 +88,7 @@ struct SettingsLayout {
     keycaps_cy: f32,
     btn_hotkey: RectF,
     seg_mode: RectF,
-    seg_lang: RectF,
+    language_value: RectF,
     card_mic: RectF,
     mic_selector: RectF,
     vu_meter: RectF,
@@ -125,7 +124,7 @@ fn compute_settings_layout() -> SettingsLayout {
         keycaps_max_right: inner_x + inner_w - 104.0,
         btn_hotkey: RectF::xywh(inner_x + inner_w - 98.0, 88.0, 98.0, 28.0),
         seg_mode: RectF::xywh(inner_x + 74.0, 124.0, inner_w - 74.0, 30.0),
-        seg_lang: RectF::xywh(inner_x + 74.0, 162.0, inner_w - 74.0, 30.0),
+        language_value: RectF::xywh(inner_x + 74.0, 162.0, inner_w - 74.0, 30.0),
 
         card_mic: RectF::xywh(pad, 216.0, cw, 98.0),
         mic_selector: RectF::xywh(inner_x, 244.0, inner_w, 30.0),
@@ -166,11 +165,6 @@ fn hit_test_layout(layout: &SettingsLayout, x: f32, y: f32) -> Option<ControlId>
             return Some(ControlId::ModeSeg(idx));
         }
     }
-    for (idx, seg) in segmented_rects(layout.seg_lang, 3).into_iter().enumerate() {
-        if seg.contains(x, y) {
-            return Some(ControlId::LangSeg(idx));
-        }
-    }
     if layout.mic_selector.contains(x, y) {
         return Some(ControlId::MicSelector);
     }
@@ -206,10 +200,9 @@ fn hit_test_layout(layout: &SettingsLayout, x: f32, y: f32) -> Option<ControlId>
     None
 }
 
-const FOCUS_ORDER: [ControlId; 12] = [
+const FOCUS_ORDER: [ControlId; 11] = [
     ControlId::HotkeyBtn,
     ControlId::ModeSeg(0),
-    ControlId::LangSeg(0),
     ControlId::MicSelector,
     ControlId::MicTestBtn,
     ControlId::SwitchLive,
@@ -633,17 +626,6 @@ fn activate_control(st: &mut SettingsState, id: ControlId) {
                 st.invalidate();
             }
         }
-        ControlId::LangSeg(idx) => {
-            if let Some(&lang) = LanguageMode::all().get(idx)
-                && st.config.language_mode != lang
-            {
-                st.config.language_mode = lang;
-                let _ = st
-                    .action_tx
-                    .send(SettingsAction::ConfigUpdated(st.config.clone()));
-                st.invalidate();
-            }
-        }
         ControlId::MicSelector => {
             show_mic_popup_menu(st);
         }
@@ -837,33 +819,10 @@ fn paint_settings(st: &mut SettingsState) {
             rt,
             "Language",
             &res.fmt_body,
-            RectF::xywh(l.card_dictation.left + 12.0, l.seg_lang.top, 70.0, l.seg_lang.height()),
+            RectF::xywh(l.card_dictation.left + 12.0, l.language_value.top, 70.0, l.language_value.height()),
             p.text_secondary,
         );
-        let lang_labels = [
-            language_segment_label(LanguageMode::Auto),
-            language_segment_label(LanguageMode::Ru),
-            language_segment_label(LanguageMode::En),
-        ];
-        let lang_idx = LanguageMode::all()
-            .iter()
-            .position(|&lang| lang == st.config.language_mode)
-            .unwrap_or(0);
-        let hovered_lang = match st.hovered {
-            Some(ControlId::LangSeg(i)) => Some(i),
-            _ => None,
-        };
-        draw_segmented(
-            rt,
-            res,
-            l.seg_lang,
-            &lang_labels,
-            lang_idx,
-            hovered_lang,
-            matches!(st.focused, Some(ControlId::LangSeg(_))),
-            false,
-            &p,
-        );
+        draw_text(rt, "English", &res.fmt_body, l.language_value, p.text_primary);
 
         // Карточка 2: Микрофон
         draw_card(rt, l.card_mic, SettingsLayoutMetrics::CARD_RADIUS, &p);
@@ -1218,26 +1177,14 @@ unsafe extern "system" fn settings_wnd_proc(
                         }
                     } else if vk == VK_LEFT.0 || vk == VK_RIGHT.0 {
                         let delta: isize = if vk == VK_RIGHT.0 { 1 } else { -1 };
-                        match st.focused {
-                            Some(ControlId::ModeSeg(_)) => {
-                                let cur = TriggerMode::all()
-                                    .iter()
-                                    .position(|&m| m == st.config.trigger_mode)
-                                    .unwrap_or(0) as isize;
-                                let next = (cur + delta).rem_euclid(3) as usize;
-                                activate_control(&mut st, ControlId::ModeSeg(next));
-                                return LRESULT(0);
-                            }
-                            Some(ControlId::LangSeg(_)) => {
-                                let cur = LanguageMode::all()
-                                    .iter()
-                                    .position(|&l| l == st.config.language_mode)
-                                    .unwrap_or(0) as isize;
-                                let next = (cur + delta).rem_euclid(3) as usize;
-                                activate_control(&mut st, ControlId::LangSeg(next));
-                                return LRESULT(0);
-                            }
-                            _ => {}
+                        if let Some(ControlId::ModeSeg(_)) = st.focused {
+                            let cur = TriggerMode::all()
+                                .iter()
+                                .position(|&m| m == st.config.trigger_mode)
+                                .unwrap_or(0) as isize;
+                            let next = (cur + delta).rem_euclid(3) as usize;
+                            activate_control(&mut st, ControlId::ModeSeg(next));
+                            return LRESULT(0);
                         }
                     }
                 }
