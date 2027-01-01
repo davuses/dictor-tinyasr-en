@@ -21,6 +21,7 @@ Third-Party Components, Models & License Notices
    License: GNU General Public License v3.0 or later (GPL-3.0-or-later)
    Vendored source: vendor/tinyasr/ (with verbatim vendor/tinyasr/LICENSE)
    Embedded model: assets/models/en-ru-uk.tzf.gz (Zipformer2, 63M params, int4)
+   Windows Chinese model: assets/models/zh.tzf.gz (same upstream revision)
    Training dataset attribution (per upstream tinyasr): trained primarily on
    YODAS v3 (https://huggingface.co/datasets/espnet/yodas3, ESPnet, CC BY 3.0).
 

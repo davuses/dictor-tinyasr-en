@@ -131,6 +131,8 @@ fn offline_file_import_recognizes_speech_across_formats() {
             path: path.clone(),
             language: match std::env::var("TINYASR_TEST_LANGUAGE").as_deref() {
                 Ok("en") => LanguageMode::En,
+                #[cfg(windows)]
+                Ok("zh") => LanguageMode::Zh,
                 Ok("auto") => LanguageMode::Auto,
                 _ => LanguageMode::Ru,
             },
@@ -170,6 +172,8 @@ fn embedded_worker_streams_and_finalizes_speech() {
         .map(|pair| f32::from(i16::from_le_bytes([pair[0], pair[1]])) / 32768.0)
         .collect();
     let language_mode = match std::env::var("TINYASR_TEST_LANGUAGE").as_deref() {
+        #[cfg(windows)]
+        Ok("zh") => LanguageMode::Zh,
         Ok("ru") => LanguageMode::Ru,
         Ok("en") => LanguageMode::En,
         _ => LanguageMode::Auto,

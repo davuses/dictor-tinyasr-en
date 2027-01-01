@@ -22,7 +22,7 @@ use windows::Win32::UI::Controls::Dialogs::{
     OFN_NOCHANGEDIR, OFN_PATHMUSTEXIST, OPENFILENAMEW,
 };
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_RETURN, VK_SHIFT, VK_SPACE, VK_TAB};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_LEFT, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_SPACE, VK_TAB};
 use windows::Win32::UI::Shell::{DragAcceptFiles, DragFinish, DragQueryFileW, HDROP};
 use windows::Win32::UI::WindowsAndMessaging::{
     CREATESTRUCTW, CW_USEDEFAULT, CreateWindowExW, DefWindowProcW, DestroyWindow, ES_AUTOVSCROLL,
@@ -40,10 +40,10 @@ use windows::core::{PCWSTR, PWSTR, w};
 use super::canvas::{
     ButtonStyle, CanvasResources, IconKind, RectF, apply_dwm_window_theme, d2d_color,
     detect_windows_theme, draw_button, draw_card, draw_dropzone, draw_icon, draw_progress_bar,
-    draw_text, request_mouse_leave, scaled_window_size,
+    draw_segmented, draw_text, request_mouse_leave, scaled_window_size, segmented_rects,
 };
 use crate::storage::config::LanguageMode;
-use crate::ui::theme::{ImportLayoutMetrics, ThemePalette};
+use crate::ui::theme::{ImportLayoutMetrics, ThemePalette, language_segment_label};
 
 const TITLE: PCWSTR = w!("Dictor — Transcribe audio");
 
@@ -57,10 +57,11 @@ pub enum ImportAction {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ImportControlId {
-    Choose,
-    Cancel,
-    Copy,
-    Save,
+    ChooseBtn,
+    LangSeg(usize),
+    CancelBtn,
+    CopyBtn,
+    SaveBtn,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -68,6 +69,7 @@ struct ImportLayout {
     card_top: RectF,
     drop_zone: RectF,
     btn_choose: RectF,
+    seg_lang: RectF,
     btn_cancel: RectF,
     progress_bar: RectF,
     status_label: RectF,
@@ -89,6 +91,7 @@ fn compute_import_layout() -> ImportLayout {
         card_top: RectF::xywh(pad, 14.0, cw, 154.0),
         drop_zone: RectF::xywh(inner_x, 26.0, inner_w, 60.0),
         btn_choose: RectF::xywh(inner_x + inner_w - 142.0, 40.0, 130.0, 32.0),
+        seg_lang: RectF::xywh(inner_x + 76.0, 96.0, 210.0, 30.0),
         btn_cancel: RectF::xywh(inner_x + inner_w - 110.0, 96.0, 110.0, 30.0),
         progress_bar: RectF::xywh(inner_x, 134.0, inner_w, 4.0),
         status_label: RectF::xywh(inner_x, 142.0, inner_w, 18.0),
@@ -103,25 +106,31 @@ fn compute_import_layout() -> ImportLayout {
 
 fn hit_test_import(layout: &ImportLayout, x: f32, y: f32) -> Option<ImportControlId> {
     if layout.btn_choose.contains(x, y) {
-        return Some(ImportControlId::Choose);
+        return Some(ImportControlId::ChooseBtn);
+    }
+    for (idx, seg) in segmented_rects(layout.seg_lang, LanguageMode::WINDOWS.len()).into_iter().enumerate() {
+        if seg.contains(x, y) {
+            return Some(ImportControlId::LangSeg(idx));
+        }
     }
     if layout.btn_cancel.contains(x, y) {
-        return Some(ImportControlId::Cancel);
+        return Some(ImportControlId::CancelBtn);
     }
     if layout.btn_copy.contains(x, y) {
-        return Some(ImportControlId::Copy);
+        return Some(ImportControlId::CopyBtn);
     }
     if layout.btn_save.contains(x, y) {
-        return Some(ImportControlId::Save);
+        return Some(ImportControlId::SaveBtn);
     }
     None
 }
 
-const IMPORT_FOCUS_ORDER: [ImportControlId; 4] = [
-    ImportControlId::Choose,
-    ImportControlId::Cancel,
-    ImportControlId::Copy,
-    ImportControlId::Save,
+const IMPORT_FOCUS_ORDER: [ImportControlId; 5] = [
+    ImportControlId::ChooseBtn,
+    ImportControlId::LangSeg(0),
+    ImportControlId::CancelBtn,
+    ImportControlId::CopyBtn,
+    ImportControlId::SaveBtn,
 ];
 
 struct ImportState {
@@ -136,6 +145,7 @@ struct ImportState {
     edit_brush: HBRUSH,
     actions: Sender<ImportAction>,
 
+    language: LanguageMode,
     status_text: String,
     progress_pct: u8,
     text: String,
@@ -233,6 +243,7 @@ impl ImportWindow {
                 edit_font: HFONT::default(),
                 edit_brush: HBRUSH::default(),
                 actions,
+                language: LanguageMode::En,
                 status_text: "Waiting for audio".to_string(),
                 progress_pct: 0,
                 text: String::new(),
@@ -273,9 +284,12 @@ impl ImportWindow {
         self.hwnd
     }
 
-    pub fn show(&self, _language: LanguageMode) {
+    pub fn show(&self, language: LanguageMode) {
         {
             let mut st = self.state.borrow_mut();
+            if !st.busy {
+                st.language = language;
+            }
             st.refresh_theme();
         }
         unsafe {
@@ -285,7 +299,7 @@ impl ImportWindow {
     }
 
     pub fn language(&self) -> LanguageMode {
-        LanguageMode::En
+        self.state.borrow().language
     }
 
     pub fn set_busy(&mut self, busy: bool) {
@@ -449,22 +463,48 @@ fn paint_import(st: &mut ImportState) {
             l.btn_choose,
             "Browse…",
             ButtonStyle::Primary,
-            st.hovered == Some(ImportControlId::Choose),
-            st.focused == Some(ImportControlId::Choose),
+            st.hovered == Some(ImportControlId::ChooseBtn),
+            st.focused == Some(ImportControlId::ChooseBtn),
             st.busy,
             None,
             &p,
         );
 
-        draw_text(rt, "English transcription", &res.fmt_body, RectF::xywh(l.card_top.left + 12.0, l.btn_cancel.top, 260.0, l.btn_cancel.height()), p.text_secondary);
+        draw_text(
+            rt,
+            "Language",
+            &res.fmt_body,
+            RectF::xywh(l.card_top.left + 12.0, l.seg_lang.top, 72.0, l.seg_lang.height()),
+            p.text_secondary,
+        );
+        let lang_labels = LanguageMode::WINDOWS.map(language_segment_label);
+        let lang_idx = LanguageMode::WINDOWS
+            .iter()
+            .position(|&m| m == st.language)
+            .unwrap_or(0);
+        let hovered_lang = match st.hovered {
+            Some(ImportControlId::LangSeg(i)) => Some(i),
+            _ => None,
+        };
+        draw_segmented(
+            rt,
+            res,
+            l.seg_lang,
+            &lang_labels,
+            lang_idx,
+            hovered_lang,
+            matches!(st.focused, Some(ImportControlId::LangSeg(_))),
+            st.busy,
+            &p,
+        );
         draw_button(
             rt,
             res,
             l.btn_cancel,
             "Cancel",
             ButtonStyle::Secondary,
-            st.hovered == Some(ImportControlId::Cancel),
-            st.focused == Some(ImportControlId::Cancel),
+            st.hovered == Some(ImportControlId::CancelBtn),
+            st.focused == Some(ImportControlId::CancelBtn),
             !st.busy,
             None,
             &p,
@@ -505,8 +545,8 @@ fn paint_import(st: &mut ImportState) {
             l.btn_copy,
             "Copy",
             ButtonStyle::Secondary,
-            st.hovered == Some(ImportControlId::Copy),
-            st.focused == Some(ImportControlId::Copy),
+            st.hovered == Some(ImportControlId::CopyBtn),
+            st.focused == Some(ImportControlId::CopyBtn),
             !has_text,
             Some(IconKind::Copy),
             &p,
@@ -517,8 +557,8 @@ fn paint_import(st: &mut ImportState) {
             l.btn_save,
             "Save TXT…",
             ButtonStyle::Primary,
-            st.hovered == Some(ImportControlId::Save),
-            st.focused == Some(ImportControlId::Save),
+            st.hovered == Some(ImportControlId::SaveBtn),
+            st.focused == Some(ImportControlId::SaveBtn),
             !has_text,
             Some(IconKind::Save),
             &p,
@@ -533,16 +573,24 @@ fn paint_import(st: &mut ImportState) {
 
 fn activate_import_control(st: &mut ImportState, id: ImportControlId) {
     match id {
-        ImportControlId::Choose if !st.busy => {
+        ImportControlId::ChooseBtn if !st.busy => {
             let _ = st.actions.send(ImportAction::Choose);
         }
-        ImportControlId::Cancel if st.busy => {
+        ImportControlId::LangSeg(idx) if !st.busy => {
+            if let Some(&lang) = LanguageMode::WINDOWS.get(idx)
+                && st.language != lang
+            {
+                st.language = lang;
+                st.invalidate();
+            }
+        }
+        ImportControlId::CancelBtn if st.busy => {
             let _ = st.actions.send(ImportAction::Cancel);
         }
-        ImportControlId::Copy if !st.text.is_empty() => {
+        ImportControlId::CopyBtn if !st.text.is_empty() => {
             let _ = st.actions.send(ImportAction::Copy);
         }
-        ImportControlId::Save if !st.text.is_empty() => {
+        ImportControlId::SaveBtn if !st.text.is_empty() => {
             let _ = st.actions.send(ImportAction::Save);
         }
         _ => {}
@@ -873,10 +921,22 @@ unsafe extern "system" fn window_proc(
                         st.focused = Some(IMPORT_FOCUS_ORDER[next_idx]);
                         st.invalidate();
                         return LRESULT(0);
-                    } else if (vk == VK_SPACE.0 || vk == VK_RETURN.0)
-                        && let Some(fid) = st.focused
+                    } else if vk == VK_SPACE.0 || vk == VK_RETURN.0 {
+                        if let Some(fid) = st.focused {
+                            activate_import_control(&mut st, fid);
+                            return LRESULT(0);
+                        }
+                    } else if (vk == VK_LEFT.0 || vk == VK_RIGHT.0)
+                        && matches!(st.focused, Some(ImportControlId::LangSeg(_)))
+                        && !st.busy
                     {
-                        activate_import_control(&mut st, fid);
+                        let delta: isize = if vk == VK_RIGHT.0 { 1 } else { -1 };
+                        let cur = LanguageMode::WINDOWS
+                            .iter()
+                            .position(|&l| l == st.language)
+                            .unwrap_or(0) as isize;
+                        let next = (cur + delta).rem_euclid(LanguageMode::WINDOWS.len() as isize) as usize;
+                        activate_import_control(&mut st, ImportControlId::LangSeg(next));
                         return LRESULT(0);
                     }
                 }
@@ -955,9 +1015,13 @@ mod tests {
 
         let choose_cx = (l.btn_choose.left + l.btn_choose.right) * 0.5;
         let choose_cy = (l.btn_choose.top + l.btn_choose.bottom) * 0.5;
-        assert_eq!(hit_test_import(&l, choose_cx, choose_cy), Some(ImportControlId::Choose));
+        assert_eq!(hit_test_import(&l, choose_cx, choose_cy), Some(ImportControlId::ChooseBtn));
 
-        assert_eq!(hit_test_import(&l, l.btn_cancel.left + 4.0, l.btn_cancel.top + 4.0), Some(ImportControlId::Cancel));
+        let lang_segs = segmented_rects(l.seg_lang, LanguageMode::WINDOWS.len());
+        assert_eq!(
+            hit_test_import(&l, (lang_segs[1].left + lang_segs[1].right) * 0.5, (lang_segs[1].top + lang_segs[1].bottom) * 0.5),
+            Some(ImportControlId::LangSeg(1))
+        );
         assert_eq!(hit_test_import(&l, 1.0, 1.0), None);
     }
 

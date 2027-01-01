@@ -17,6 +17,14 @@ pub fn decompress_embedded_models() -> Result<EmbeddedModelBytes, String> {
     Ok(EmbeddedModelBytes { asr, vad })
 }
 
+#[cfg(windows)]
+pub(super) fn chinese_models() -> Result<EmbeddedModelBytes, String> {
+    Ok(EmbeddedModelBytes {
+        asr: gunzip(include_bytes!("../../assets/models/zh.tzf.gz"), "zh.tzf.gz")?,
+        vad: gunzip(SILERO_VAD_ONNX_GZ, "silero_vad.onnx.gz")?,
+    })
+}
+
 fn gunzip(compressed: &[u8], label: &str) -> Result<Vec<u8>, String> {
     let mut decoder = GzDecoder::new(compressed);
     let mut out = Vec::with_capacity(compressed.len().saturating_mul(2));

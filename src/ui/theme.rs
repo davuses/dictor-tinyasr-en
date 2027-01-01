@@ -263,7 +263,9 @@ pub fn language_segment_label(lang: LanguageMode) -> &'static str {
     match lang {
         LanguageMode::Auto => "Auto",
         LanguageMode::Ru => "RU",
-        LanguageMode::En => "EN",
+        LanguageMode::En => if cfg!(windows) { "English" } else { "EN" },
+        #[cfg(windows)]
+        LanguageMode::Zh => "Chinese",
     }
 }
 
@@ -344,6 +346,9 @@ mod tests {
     #[test]
     fn segment_labels_cover_all_variants() {
         assert_eq!(TriggerMode::all().map(trigger_mode_segment_label).len(), 3);
+        #[cfg(windows)]
+        assert_eq!(LanguageMode::WINDOWS.map(language_segment_label), ["English", "Chinese"]);
+        #[cfg(not(windows))]
         assert_eq!(LanguageMode::all().map(language_segment_label), ["Auto", "RU", "EN"]);
     }
 }

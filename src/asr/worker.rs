@@ -98,13 +98,12 @@ pub struct AsrWorkerHandle {
 
 impl AsrWorkerHandle {
     pub fn spawn(engine: AsrEngine, event_callback: Box<dyn Fn(AsrUiEvent) + Send + Sync>) -> Self {
-        let models = engine.models().clone();
         let low_cpu = engine.cpu_profile().low_cpu;
         let emit: Arc<dyn Fn(AsrUiEvent) + Send + Sync> = Arc::from(event_callback);
         let import_busy = Arc::new(AtomicBool::new(false));
 
         let (dictation_tx, dictation_rx) = unbounded::<DictationCommand>();
-        let dictation_models = models.clone();
+        let dictation_models = engine.clone();
         let dictation_emit = emit.clone();
         let dictation_join = thread::Builder::new()
             .name("tinyasr-dictation".to_string())
@@ -119,7 +118,7 @@ impl AsrWorkerHandle {
         let import_join = thread::Builder::new()
             .name("tinyasr-import".to_string())
             .spawn(move || {
-                run_import_loop(models, low_cpu, import_rx, import_busy_worker, import_emit);
+                run_import_loop(engine, low_cpu, import_rx, import_busy_worker, import_emit);
             })
             .expect("spawn tinyasr import worker thread");
 
@@ -219,6 +218,7 @@ impl Drop for AsrWorkerHandle {
 struct ActiveSession<'m> {
     id: u64,
     session: Session<'m>,
+    models: &'m Models,
     retry: ShortRetry,
     committed: String,
     has_committed: bool,
@@ -451,7 +451,7 @@ mod thread_priority {
 }
 
 fn run_import_loop(
-    models: Arc<Models>,
+    engine: AsrEngine,
     low_cpu: bool,
     rx: Receiver<ImportCommand>,
     import_busy: Arc<AtomicBool>,
@@ -465,14 +465,14 @@ fn run_import_loop(
                 language,
                 cancel,
             } => {
-                let result = super::file::transcribe(
-                    &models,
+                let result = engine.for_language(language).and_then(|models| super::file::transcribe(
+                    models,
                     &path,
                     language,
                     low_cpu,
                     &cancel,
                     |progress| emit(AsrUiEvent::FileProgress(progress)),
-                );
+                ));
                 // Освобождаем слот до отправки события завершения, чтобы следующий
                 // импорт по FileFinished не получил ложный отказ занятости.
                 import_busy.store(false, Ordering::Release);
@@ -484,7 +484,7 @@ fn run_import_loop(
 }
 
 fn run_dictation_loop(
-    models: Arc<Models>,
+    engine: AsrEngine,
     low_cpu: bool,
     rx: Receiver<DictationCommand>,
     emit: Arc<dyn Fn(AsrUiEvent) + Send + Sync>,
@@ -545,10 +545,18 @@ fn run_dictation_loop(
                     emit(AsrUiEvent::Cancelled { session_id });
                     continue;
                 }
-                let session = speech_session(&models, language_mode, low_cpu);
+                let models = match engine.for_language(language_mode) {
+                    Ok(models) => models,
+                    Err(error) => {
+                        emit(AsrUiEvent::Failed { session_id, error });
+                        continue;
+                    }
+                };
+                let session = speech_session(models, language_mode, low_cpu);
                 active = Some(ActiveSession {
                     id: session_id,
                     session,
+                    models,
                     retry: ShortRetry::new(language_mode),
                     committed: String::new(),
                     has_committed: false,
@@ -592,7 +600,7 @@ fn run_dictation_loop(
                 let events = cur.session.finish();
                 cur.apply_events(events);
                 if cur.committed.trim().is_empty()
-                    && let Some((text, lang)) = cur.retry.decode(&models, low_cpu, &cur.cancel_flag)
+                    && let Some((text, lang)) = cur.retry.decode(cur.models, low_cpu, &cur.cancel_flag)
                 {
                     cur.committed = text;
                     cur.last_lang = Some(lang);

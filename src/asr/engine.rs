@@ -51,6 +51,8 @@ impl AsrCpuProfile {
 #[derive(Clone)]
 pub struct AsrEngine {
     models: Arc<Models>,
+    #[cfg(windows)]
+    chinese: Arc<std::sync::OnceLock<Result<Models, String>>>,
     cpu_profile: AsrCpuProfile,
 }
 
@@ -69,12 +71,31 @@ impl AsrEngine {
 
         Ok(Self {
             models: Arc::new(models),
+            #[cfg(windows)]
+            chinese: Arc::default(),
             cpu_profile,
         })
     }
 
     pub fn models(&self) -> &Arc<Models> {
         &self.models
+    }
+
+    pub(super) fn for_language(&self, _mode: crate::storage::config::LanguageMode) -> Result<&Models, String> {
+        #[cfg(windows)]
+        if _mode == crate::storage::config::LanguageMode::Zh {
+            return self.chinese.get_or_init(|| {
+                let bytes = super::assets::chinese_models()?;
+                let mut model = Models::load(Files { asr: &bytes.asr, vad: &bytes.vad })
+                    .map_err(|e| format!("Could not load Chinese speech model: {e}"))?;
+                if !model.langs().contains(&"zh-Hans") {
+                    return Err(format!("Unexpected Chinese model languages: {:?}", model.langs()));
+                }
+                model.set_threads(self.cpu_profile.threads);
+                Ok(model)
+            }).as_ref().map_err(Clone::clone);
+        }
+        Ok(&self.models)
     }
 
     pub fn cpu_profile(&self) -> AsrCpuProfile {

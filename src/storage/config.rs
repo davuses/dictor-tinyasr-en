@@ -13,15 +13,22 @@ pub enum LanguageMode {
     Auto,
     Ru,
     En,
+    #[cfg(windows)]
+    Zh,
 }
 
 impl LanguageMode {
+    #[cfg(windows)]
+    pub const WINDOWS: [Self; 2] = [Self::En, Self::Zh];
+
     /// Коды языков, передаваемые в `tinyasr::Session::new`.
     pub fn tinyasr_langs(self) -> &'static [&'static str] {
         match self {
             LanguageMode::Auto => &["ru", "en"],
             LanguageMode::Ru => &["ru"],
             LanguageMode::En => &["en"],
+            #[cfg(windows)]
+            Self::Zh => &["zh-Hans"],
         }
     }
 
@@ -29,6 +36,8 @@ impl LanguageMode {
         match self {
             LanguageMode::Auto | LanguageMode::Ru => "ru",
             LanguageMode::En => "en",
+            #[cfg(windows)]
+            Self::Zh => "zh-Hans",
         }
     }
 
@@ -37,6 +46,8 @@ impl LanguageMode {
             LanguageMode::Auto => "Auto (RU + EN)",
             LanguageMode::Ru => "Russian (RU)",
             LanguageMode::En => "English (EN)",
+            #[cfg(windows)]
+            Self::Zh => "Chinese (ZH)",
         }
     }
 
@@ -86,7 +97,7 @@ impl Default for UserConfig {
 impl UserConfig {
     pub fn sanitized(mut self) -> Self {
         #[cfg(windows)]
-        {
+        if !LanguageMode::WINDOWS.contains(&self.language_mode) {
             self.language_mode = LanguageMode::En;
         }
         self.version = 1;
@@ -160,11 +171,10 @@ mod tests {
 
     #[test]
     #[cfg(windows)]
-    fn windows_always_uses_english() {
-        assert_eq!(UserConfig::default().language_mode, LanguageMode::En);
-        for language_mode in LanguageMode::all() {
-            let cfg = UserConfig { language_mode, ..Default::default() };
-            assert_eq!(cfg.sanitized().language_mode, LanguageMode::En);
+    fn windows_language_migration() {
+        for language_mode in [LanguageMode::Auto, LanguageMode::Ru, LanguageMode::En, LanguageMode::Zh] {
+            let cfg = UserConfig { language_mode, ..Default::default() }.sanitized();
+            assert_eq!(cfg.language_mode, if language_mode == LanguageMode::Zh { LanguageMode::Zh } else { LanguageMode::En });
         }
     }
 

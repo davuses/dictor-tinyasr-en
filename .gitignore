@@ -27,3 +27,4 @@ Thumbs.db
 /android/app/src/main/jniLibs/
 *.keystore
 *.jks
+/assets/models/zh.tzf.gz

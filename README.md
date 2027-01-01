@@ -28,7 +28,7 @@ This English Windows edition is a fork of [sefga/Dictor](https://github.com/sefg
 <p>
   Press a hotkey, speak, and text is pasted into <strong>any app</strong> — <strong>100% offline</strong>, no subscription, no account, no Python, no Electron, no FFmpeg, and <strong>0 GB VRAM</strong>.
   <br />
-  A single ~37 MiB native binary (<a href="https://github.com/davuses/dictor-tinyasr-en/releases/latest/download/dictor.exe"><code>dictor.exe</code></a> on Windows, <code>Dictor.app</code> on macOS) powered by open-source <a href="https://github.com/dkaraush/tinyasr"><strong>TinyASR</strong></a> (<code>en-ru-uk</code>, Zipformer2) models released by Telegram and <strong>Silero VAD</strong>.
+  A single ~73 MiB native binary (<a href="https://github.com/davuses/dictor-tinyasr-en/releases/latest/download/dictor.exe"><code>dictor.exe</code></a> on Windows, <code>Dictor.app</code> on macOS) powered by open-source <a href="https://github.com/dkaraush/tinyasr"><strong>TinyASR</strong></a> (English and Chinese, Zipformer2) models released by Telegram and <strong>Silero VAD</strong>.
 </p>
 
 <p>
@@ -70,7 +70,7 @@ This English Windows edition is a fork of [sefga/Dictor](https://github.com/sefg
 | :--- | :--- |
 | **Offline Wispr Flow alternative** | Runs 100% locally on CPU — no cloud APIs, no subscriptions, no telemetry, no GPU required. |
 | **Hybrid hotkey** | Defaults: `Ctrl + Win` (Windows), `⌥ + ⌘` (macOS), `Ctrl + Super` (Linux). **Hybrid** (hold for Push-to-Talk, tap for hands-free up to 15 min), **Hold**, or **Toggle**; `Esc` cancels. Suppresses Start menu on Windows; uses `CGEventTap` on macOS, `XInput2` / optional `uaccess` (`evdev`/`uinput`) / CLI on Linux. |
-| **Languages & punctuation** | Windows uses English only for dictation and audio imports. The bundled `en-ru-uk` Zipformer2 model handles punctuation and capitalization; Silero VAD trims silence. |
+| **Languages & punctuation** | Choose English (default) or Chinese (Mandarin, Simplified text) in Settings or the import window. Both models run locally. Silero VAD trims silence. |
 | **Works in any app** | Non-activating floating bar (`WS_EX_NOACTIVATE` / `NSWindowStyleMaskNonactivatingPanel`, optional `gtk4-layer-shell` on Linux). Layout-independent `Ctrl+V` / `Cmd+V` paste with clipboard backup & restore (text, images, files, HTML/RTF; `org.nspasteboard.TransientType` on macOS; manual `Ctrl+V` on Wayland). |
 | **Parallel file transcription** | Drag-and-drop offline import (`MP3, Opus, M4A (AAC-LC/ALAC), WAV, FLAC, AAC, Ogg Vorbis, AIFF, CAF, MP4, WebM, MKV`; AMR/WMA unsupported). Runs on a low-priority `tinyasr-import` thread sharing `Arc<Models>` so live dictation (`tinyasr-dictation`) stays responsive. Source files are read-only; output copies or saves as UTF-8 `.txt`. |
 | **Crash-safe & private** | Continuous 16 kHz WAV backup (`Recordings/`) with periodic header checkpoints for recovery, startup `draft.json` recovery, last 10 phrases in tray, and rotated `app.log` strictly without speech text or audio. |
@@ -132,7 +132,7 @@ Other open-source, local-first alternatives to cloud dictation services (Wispr F
 | :--- | :--- | :--- |
 | **Language & UI** | **Rust** + Win32/Direct2D (Windows) · AppKit via `objc2` (macOS) · GTK4 (Linux) | Native code; no Electron, Node.js, or Python |
 | **ASR engine** | **[`tinyasr`](https://github.com/dkaraush/tinyasr)** (`vendor/tinyasr/`, commit `074a3276`) | Pure Rust, zero dependencies, CPU SIMD, streaming + 2-pass `beam = 4` |
-| **Acoustic model** | **`en-ru-uk`** (`Zipformer2`, 63M params, `int4`) | ~31.9 MiB gzip; built-in punctuation & casing; trained on YODAS v3 (`CC BY 3.0`) |
+| **English acoustic model** | **`en-ru-uk`** (`Zipformer2`, 63M params, `int4`) | ~31.9 MiB gzip; built-in punctuation & casing; trained on YODAS v3 (`CC BY 3.0`) |
 | **VAD** | **Silero VAD** (`silero_vad.onnx.gz`) | Silence trimming & utterance boundaries |
 | **Audio capture** | **WASAPI** + MMCSS `"Audio"` (Windows) · **CoreAudio** (macOS) · **ALSA** (Linux) via `cpal` | Dedicated 16 kHz processing thread & non-blocking callback |
 | **File decoding** | **Symphonia** + **`symphonia-opus`** | Pure Rust, no external FFmpeg |
@@ -141,7 +141,7 @@ Other open-source, local-first alternatives to cloud dictation services (Wispr F
 1. **`AsrCpuProfile`:** uses `threads = (logical_cores - 1).clamp(1, 4)` so at least 1 core stays free for OS/audio; enables `low_cpu = true` on `<= 4` logical cores while keeping full `beam = 4` finalization.
 2. **Zero-allocation audio callback:** raw packets move through a fixed pool of `PACKETS = 512` buffers under MMCSS `"Audio"` priority on Windows.
 3. **`Xrun`-resilient capture:** `ErrorKind::Xrun` events are logged without aborting dictation or losing speech.
-4. **Windows recognition:** Only the English decoder runs, including after upgrades from Auto or RU.
+4. **Windows recognition:** English and Chinese are selected manually. The Chinese model loads on first use. Older Auto or RU settings migrate to English.
 
 ---
 
@@ -149,7 +149,7 @@ Other open-source, local-first alternatives to cloud dictation services (Wispr F
 
 [Windows localization checks and release instructions](WINDOWS.md)
 
-`vendor/tinyasr` and model weights (`assets/models/`) are already in the repository. Platform code is gated with `#[cfg(target_os = ...)]`:
+The English model and Silero VAD are in the repository. Windows source builds also need the pinned Chinese model. Run `./scripts/fetch-chinese.ps1` once before building. Both models are embedded in the released executable. Platform code is gated with `#[cfg(target_os = ...)]`:
 
 | Layer | Shared core | Windows (`x64`) | macOS (`Apple Silicon`) | Linux (`x86_64`) |
 | :--- | :--- | :--- | :--- | :--- |
@@ -163,6 +163,7 @@ Other open-source, local-first alternatives to cloud dictation services (Wispr F
 Requires Rust (MSVC) and Visual Studio Build Tools with Windows SDK:
 
 ```powershell
+./scripts/fetch-chinese.ps1
 cargo check --all-targets --locked --offline
 cargo clippy --no-deps --all-targets --locked --offline -- -D warnings
 cargo test --release --locked --offline
@@ -236,7 +237,7 @@ Special thanks to **Dmytro Karaush ([@dkaraush](https://github.com/dkaraush))**,
 | Component | License | Source & Notes |
 | :--- | :--- | :--- |
 | **Dictor (`tinyasr-desktop`)** | `GPL-3.0-or-later` | Full source in this repo and release archives — [LICENSE](LICENSE), [NOTICE](NOTICE) |
-| **tinyasr + `en-ru-uk.tzf.gz`** | `GPL-3.0-or-later` | [dkaraush/tinyasr](https://github.com/dkaraush/tinyasr) (commit `074a3276`), [`vendor/tinyasr/LICENSE`](vendor/tinyasr/LICENSE); trained mainly on [ESPnet YODAS v3](https://huggingface.co/datasets/espnet/yodas3) (`CC BY 3.0`) |
+| **tinyasr + `en-ru-uk.tzf.gz` + `zh.tzf.gz`** | `GPL-3.0-or-later` | [dkaraush/tinyasr](https://github.com/dkaraush/tinyasr) (commit `074a3276`), [`vendor/tinyasr/LICENSE`](vendor/tinyasr/LICENSE); trained mainly on [ESPnet YODAS v3](https://huggingface.co/datasets/espnet/yodas3) (`CC BY 3.0`) |
 | **Silero VAD (`silero_vad.onnx.gz`)** | `MIT` | [snakers4/silero-vad](https://github.com/snakers4/silero-vad), `Copyright (c) 2020-present Silero Team` |
 | **Symphonia** & **`symphonia-opus`** | `MPL-2.0` | [pdeljanov/Symphonia](https://github.com/pdeljanov/Symphonia), [symphonia-opus](https://crates.io/crates/symphonia-opus) |
 | **`cpal`**, **`windows-rs`**, **`objc2`**, **`crossbeam-channel`**, etc. | `Apache-2.0`, `MIT`, `BSD-2/3-Clause`, `Unicode-3.0`, `Zlib`, `0BSD`, `Unlicense` | Full `Cargo.lock` inventory, `CC BY 3.0` notice (`matching.go` in `crossbeam-channel`), and license texts in [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md) |
