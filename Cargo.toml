@@ -1,6 +1,6 @@
 [package]
 name = "tinyasr-desktop"
-version = "0.4.4"
+version = "0.4.5"
 edition = "2024"
 license = "GPL-3.0-or-later"
 description = "Dictor — offline Windows, macOS, and Linux speech-to-text and audio transcription in Rust powered by tinyasr (Zipformer2 en-ru-uk + Silero VAD)"

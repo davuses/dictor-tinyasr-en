@@ -55,7 +55,11 @@ fn history_respects_10_item_cap_and_config_preserves_language_modes() {
     assert_eq!(history.items[0].text, "Фраза номер 10");
     assert!(!history.items.iter().any(|x| x.text == "Фраза номер 0"));
 
-    for mode in [LanguageMode::Auto, LanguageMode::Ru, LanguageMode::En] {
+    #[cfg(windows)]
+    let modes = LanguageMode::WINDOWS;
+    #[cfg(not(windows))]
+    let modes = LanguageMode::all();
+    for mode in modes {
         let cfg = UserConfig {
             language_mode: mode,
             persist_history: false,
